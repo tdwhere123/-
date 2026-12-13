@@ -1,6 +1,7 @@
 package com.example.timer
 
 import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
@@ -88,6 +89,7 @@ class ClosingCueRecoveryTest {
         val receiver = TimerCueReceiver()
         val wall = System.currentTimeMillis()
 
+        assertTrue(MeditationTimerService.scheduleClosingAlarm(app, cue.elapsedDeadline))
         receiver.onReceive(app, Intent(Intent.ACTION_TIME_CHANGED))
         assertEquals(wall + 1_800_000L, requireNotNull(alarms.nextAlarmClock).triggerTime)
         ShadowSystemClock.advanceBy(Duration.ofMinutes(10))
@@ -112,6 +114,25 @@ class ClosingCueRecoveryTest {
         assertNull(alarms.nextAlarmClock)
         Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 5)
         store.clear()
+        TimerCueReceiver().onReceive(app, Intent(Intent.ACTION_TIME_CHANGED))
+        assertNull(alarms.nextAlarmClock)
+    }
+
+    @Test
+    fun clockEditDoesNotRecreateAnOsCanceledPendingIntent() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 5)
+        val cue = ClosingCue(SystemClock.elapsedRealtime() + 1_800_000L, 1800,
+            TimerMode.COUNTDOWN, null, 0.85f, "无声")
+        ClosingCueStore(app).replace(cue)
+        val alarms = app.getSystemService(AlarmManager::class.java)
+        shadowOf(alarms).setCanScheduleExactAlarms(true)
+        assertTrue(MeditationTimerService.scheduleClosingAlarm(app, cue.elapsedDeadline))
+        val pending = requireNotNull(PendingIntent.getBroadcast(app, MeditationTimerService.END,
+            Intent(app, TimerCueReceiver::class.java).setAction(MeditationTimerService.END_ALARM),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE))
+        alarms.cancel(pending)
+        pending.cancel()
         TimerCueReceiver().onReceive(app, Intent(Intent.ACTION_TIME_CHANGED))
         assertNull(alarms.nextAlarmClock)
     }

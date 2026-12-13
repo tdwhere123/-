@@ -125,8 +125,7 @@ class MeditationTimerService : Service() {
             }
         }
         if (scheduled?.end != next.end || scheduled == null) {
-            val wake = cueIntent(END)
-            alarms.cancel(wake)
+            pendingCue(this, END, existingOnly = true)?.let(alarms::cancel)
             next.end?.let { elapsed ->
                 if (exact) {
                     // Keep the final bell independent of the exact-while-idle quota for interval
@@ -162,7 +161,7 @@ class MeditationTimerService : Service() {
         }
     }
 
-    private fun cueIntent(request: Int) = pendingCue(this, request)
+    private fun cueIntent(request: Int) = checkNotNull(pendingCue(this, request))
 
     private fun appIntent() = openAppIntent(this)
 
@@ -184,7 +183,7 @@ class MeditationTimerService : Service() {
         alarms.cancel(cueIntent(INTERMEDIATE))
         // Closing is independent of service/process lifetime. An explicit pause,
         // discard or completion has already canceled it and cleared its record.
-        if (closingCues.active() == null) alarms.cancel(cueIntent(END))
+        if (closingCues.active() == null) pendingCue(this, END, existingOnly = true)?.let(alarms::cancel)
         holdUntil(null)
         timer.detach(this)
         super.onDestroy()
@@ -204,18 +203,20 @@ class MeditationTimerService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE)
 
-        private fun pendingCue(context: Context, request: Int) = PendingIntent.getBroadcast(context, request,
-            Intent(context, TimerCueReceiver::class.java).setAction(if (request == END) END_ALARM else INTERMEDIATE_ALARM),
-            PendingIntent.FLAG_IMMUTABLE)
+        private fun pendingCue(context: Context, request: Int, existingOnly: Boolean = false): PendingIntent? =
+            PendingIntent.getBroadcast(context, request,
+                Intent(context, TimerCueReceiver::class.java).setAction(if (request == END) END_ALARM else INTERMEDIATE_ALARM),
+                PendingIntent.FLAG_IMMUTABLE or if (existingOnly) PendingIntent.FLAG_NO_CREATE else 0)
 
         @SuppressLint("ScheduleExactAlarm") // Permission checked before each installation, including on a cold process.
-        fun scheduleClosingAlarm(context: Context, elapsed: Long): Boolean {
+        fun scheduleClosingAlarm(context: Context, elapsed: Long, existingOnly: Boolean = false): Boolean {
             val alarms = context.getSystemService(AlarmManager::class.java)
             if (Build.VERSION.SDK_INT >= 31 && !alarms.canScheduleExactAlarms()) return false
+            val alarm = pendingCue(context, END, existingOnly) ?: return false
             val wallTime = System.currentTimeMillis() +
                 (elapsed - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
             return try {
-                alarms.setAlarmClock(AlarmManager.AlarmClockInfo(wallTime, openAppIntent(context)), pendingCue(context, END))
+                alarms.setAlarmClock(AlarmManager.AlarmClockInfo(wallTime, openAppIntent(context)), alarm)
                 true
             } catch (_: SecurityException) {
                 false
@@ -228,9 +229,10 @@ class MeditationTimerService : Service() {
 class TimerCueReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_TIME_CHANGED) {
-            // Rebase even when the timer service or app process is gone.
+            // Rebase even when the timer service or process is gone, but do not
+            // resurrect an alarm whose PendingIntent was removed by the OS.
             ClosingCueStore(context).active()?.let {
-                MeditationTimerService.scheduleClosingAlarm(context, it.elapsedDeadline)
+                MeditationTimerService.scheduleClosingAlarm(context, it.elapsedDeadline, existingOnly = true)
             }
             return
         }
