@@ -1,0 +1,402 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		95EC24DA5F317B6ED28530C6 = {
+			isa = "PBXFileReference";
+			path = "App/SitAudio.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		32011BBFB2E178F391C0D6A4 = {
+			isa = "PBXFileReference";
+			path = "App/SitStore.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		33808CD14E78193E5958D8BE = {
+			isa = "PBXFileReference";
+			path = "App/ZenTimerApp.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		18E614DECD22B38C598F09CD = {
+			isa = "PBXFileReference";
+			path = "Core/Sit.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		9C4DF1338C19D890B0184C41 = {
+			isa = "PBXFileReference";
+			path = "Shared/SitActivity.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		812CC8F5089B8FC5B89D145C = {
+			isa = "PBXFileReference";
+			path = "Widget/ZenWidget.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		E22F3D16C14E3CEA667F4ECC = {
+			isa = "PBXFileReference";
+			path = "App/Info.plist";
+			sourceTree = "<group>";
+			lastKnownFileType = "text.plist.xml";
+		};
+		1B44CA67D626DB2261D91DC7 = {
+			isa = "PBXFileReference";
+			path = "Widget/Info.plist";
+			sourceTree = "<group>";
+			lastKnownFileType = "text.plist.xml";
+		};
+		3AF6FCEB244C6B4BFD78B623 = {
+			isa = "PBXFileReference";
+			explicitFileType = "wrapper.application";
+			includeInIndex = 0;
+			path = "ZenTimer.app";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		CE82F04CFA68E7FD41910638 = {
+			isa = "PBXFileReference";
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = "ZenTimerLive.appex";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		0A3E27B8CA818264D75C8D81 = {
+			isa = "PBXGroup";
+			children = (
+				"3AF6FCEB244C6B4BFD78B623",
+				"CE82F04CFA68E7FD41910638",
+			);
+			name = "Products";
+			sourceTree = "<group>";
+		};
+		4813494D137E1631BBA301D5 = {
+			isa = "PBXGroup";
+			children = (
+				"95EC24DA5F317B6ED28530C6",
+				"32011BBFB2E178F391C0D6A4",
+				"33808CD14E78193E5958D8BE",
+				"18E614DECD22B38C598F09CD",
+				"9C4DF1338C19D890B0184C41",
+				"812CC8F5089B8FC5B89D145C",
+				"E22F3D16C14E3CEA667F4ECC",
+				"1B44CA67D626DB2261D91DC7",
+				"0A3E27B8CA818264D75C8D81",
+			);
+			sourceTree = "<group>";
+		};
+		1241936D4DD3AAD68FE7BFBD = {
+			isa = "PBXContainerItemProxy";
+			containerPortal = "244210E48437B6556980A702";
+			proxyType = 1;
+			remoteGlobalIDString = "2340E00577A46B987474D6FC";
+			remoteInfo = "ZenTimerLive";
+		};
+		F26350DAFE3F19AABFD69AC4 = {
+			isa = "PBXTargetDependency";
+			target = "2340E00577A46B987474D6FC";
+			targetProxy = "1241936D4DD3AAD68FE7BFBD";
+		};
+		73EBF6644258C120893E685D = {
+			isa = "XCBuildConfiguration";
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				SDKROOT = "iphoneos";
+				SWIFT_VERSION = "5.0";
+				TARGETED_DEVICE_FAMILY = "1";
+				CLANG_ENABLE_MODULES = "YES";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				DEBUG_INFORMATION_FORMAT = "dwarf";
+			};
+			name = "Debug";
+		};
+		0B0C687DF8B6B8DC790B519C = {
+			isa = "XCBuildConfiguration";
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				SDKROOT = "iphoneos";
+				SWIFT_VERSION = "5.0";
+				TARGETED_DEVICE_FAMILY = "1";
+				CLANG_ENABLE_MODULES = "YES";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			};
+			name = "Release";
+		};
+		CD7C985718C27B30B80E0BF9 = {
+			isa = "XCConfigurationList";
+			buildConfigurations = (
+				"73EBF6644258C120893E685D",
+				"0B0C687DF8B6B8DC790B519C",
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		EFE7665DA381DC2EBE1F0D26 = {
+			isa = "XCBuildConfiguration";
+			buildSettings = {
+				CODE_SIGN_STYLE = "Automatic";
+				CURRENT_PROJECT_VERSION = "1";
+				GENERATE_INFOPLIST_FILE = "NO";
+				INFOPLIST_FILE = "App/Info.plist";
+				MARKETING_VERSION = "0.1.0";
+				PRODUCT_NAME = "ZenTimer";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.tdwhere.yinian";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				DEBUG_INFORMATION_FORMAT = "dwarf";
+			};
+			name = "Debug";
+		};
+		3BC8CFD0AE0F307030FDAD68 = {
+			isa = "XCBuildConfiguration";
+			buildSettings = {
+				CODE_SIGN_STYLE = "Automatic";
+				CURRENT_PROJECT_VERSION = "1";
+				GENERATE_INFOPLIST_FILE = "NO";
+				INFOPLIST_FILE = "App/Info.plist";
+				MARKETING_VERSION = "0.1.0";
+				PRODUCT_NAME = "ZenTimer";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.tdwhere.yinian";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			};
+			name = "Release";
+		};
+		3F844F570BBC3345618A4B34 = {
+			isa = "XCConfigurationList";
+			buildConfigurations = (
+				"EFE7665DA381DC2EBE1F0D26",
+				"3BC8CFD0AE0F307030FDAD68",
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		4F4A9C24C4F252B1A878A1E0 = {
+			isa = "PBXBuildFile";
+			fileRef = "9C4DF1338C19D890B0184C41";
+		};
+		64D17E86E7A511A702467511 = {
+			isa = "PBXBuildFile";
+			fileRef = "18E614DECD22B38C598F09CD";
+		};
+		1D87B7DF21B6C22BAF08053E = {
+			isa = "PBXBuildFile";
+			fileRef = "95EC24DA5F317B6ED28530C6";
+		};
+		A21BB86196E69DD6158E5084 = {
+			isa = "PBXBuildFile";
+			fileRef = "32011BBFB2E178F391C0D6A4";
+		};
+		805773A5452C33727A38CF3A = {
+			isa = "PBXBuildFile";
+			fileRef = "33808CD14E78193E5958D8BE";
+		};
+		E358E69B84A0C0EFF2695C90 = {
+			isa = "PBXSourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = (
+				"4F4A9C24C4F252B1A878A1E0",
+				"64D17E86E7A511A702467511",
+				"1D87B7DF21B6C22BAF08053E",
+				"A21BB86196E69DD6158E5084",
+				"805773A5452C33727A38CF3A",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		11503BEFF80FA94372B67CAF = {
+			isa = "PBXFrameworksBuildPhase";
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1451F8DDD8AA42D438C45705 = {
+			isa = "PBXResourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0DE7433806A482DB922FE2EB = {
+			isa = "PBXBuildFile";
+			fileRef = "CE82F04CFA68E7FD41910638";
+			settings = {
+				ATTRIBUTES = (
+					"RemoveHeadersOnCopy",
+				);
+			};
+		};
+		42BBE5926C04358B3A4D89CB = {
+			isa = "PBXCopyFilesBuildPhase";
+			buildActionMask = 2147483647;
+			files = (
+				"0DE7433806A482DB922FE2EB",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			name = "Embed App Extensions";
+		};
+		92CA412BB1F0F07C658BA220 = {
+			isa = "PBXNativeTarget";
+			buildConfigurationList = "3F844F570BBC3345618A4B34";
+			buildPhases = (
+				"E358E69B84A0C0EFF2695C90",
+				"11503BEFF80FA94372B67CAF",
+				"1451F8DDD8AA42D438C45705",
+				"42BBE5926C04358B3A4D89CB",
+			);
+			buildRules = (
+			);
+			dependencies = (
+				"F26350DAFE3F19AABFD69AC4",
+			);
+			name = "ZenTimer";
+			productName = "ZenTimer";
+			productReference = "3AF6FCEB244C6B4BFD78B623";
+			productType = "com.apple.product-type.application";
+		};
+		38CEAB08C3255D3F32158025 = {
+			isa = "XCBuildConfiguration";
+			buildSettings = {
+				CODE_SIGN_STYLE = "Automatic";
+				CURRENT_PROJECT_VERSION = "1";
+				GENERATE_INFOPLIST_FILE = "NO";
+				INFOPLIST_FILE = "Widget/Info.plist";
+				MARKETING_VERSION = "0.1.0";
+				PRODUCT_NAME = "ZenTimerLive";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.tdwhere.yinian.live";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				APPLICATION_EXTENSION_API_ONLY = "YES";
+				SKIP_INSTALL = "YES";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ZEN_WIDGET";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				DEBUG_INFORMATION_FORMAT = "dwarf";
+			};
+			name = "Debug";
+		};
+		7A185E3365E04C4465E47153 = {
+			isa = "XCBuildConfiguration";
+			buildSettings = {
+				CODE_SIGN_STYLE = "Automatic";
+				CURRENT_PROJECT_VERSION = "1";
+				GENERATE_INFOPLIST_FILE = "NO";
+				INFOPLIST_FILE = "Widget/Info.plist";
+				MARKETING_VERSION = "0.1.0";
+				PRODUCT_NAME = "ZenTimerLive";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.tdwhere.yinian.live";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				APPLICATION_EXTENSION_API_ONLY = "YES";
+				SKIP_INSTALL = "YES";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ZEN_WIDGET";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			};
+			name = "Release";
+		};
+		2D9A0F869A4D327096084834 = {
+			isa = "XCConfigurationList";
+			buildConfigurations = (
+				"38CEAB08C3255D3F32158025",
+				"7A185E3365E04C4465E47153",
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		663DF693F96D9CDBBD7A98D4 = {
+			isa = "PBXBuildFile";
+			fileRef = "9C4DF1338C19D890B0184C41";
+		};
+		7A495D3C249EFC65A0C9B10E = {
+			isa = "PBXBuildFile";
+			fileRef = "812CC8F5089B8FC5B89D145C";
+		};
+		D964D374BCBE47626416DD6A = {
+			isa = "PBXSourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = (
+				"663DF693F96D9CDBBD7A98D4",
+				"7A495D3C249EFC65A0C9B10E",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9A1101377D11C02B47F907BC = {
+			isa = "PBXFrameworksBuildPhase";
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B627983E4609EC637EBEDE16 = {
+			isa = "PBXResourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2340E00577A46B987474D6FC = {
+			isa = "PBXNativeTarget";
+			buildConfigurationList = "2D9A0F869A4D327096084834";
+			buildPhases = (
+				"D964D374BCBE47626416DD6A",
+				"9A1101377D11C02B47F907BC",
+				"B627983E4609EC637EBEDE16",
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "ZenTimerLive";
+			productName = "ZenTimerLive";
+			productReference = "CE82F04CFA68E7FD41910638";
+			productType = "com.apple.product-type.app-extension";
+		};
+		244210E48437B6556980A702 = {
+			isa = "PBXProject";
+			attributes = {
+				LastSwiftUpdateCheck = "1630";
+				LastUpgradeCheck = "1630";
+				BuildIndependentTargetsInParallel = "YES";
+			};
+			buildConfigurationList = "CD7C985718C27B30B80E0BF9";
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh_CN";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh_CN",
+				"Base",
+				"en",
+			);
+			mainGroup = "4813494D137E1631BBA301D5";
+			productRefGroup = "0A3E27B8CA818264D75C8D81";
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				"92CA412BB1F0F07C658BA220",
+				"2340E00577A46B987474D6FC",
+			);
+		};
+	};
+	rootObject = "244210E48437B6556980A702";
+}

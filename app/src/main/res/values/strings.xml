@@ -1,0 +1,108 @@
+<resources>
+    <string name="app_name">禅修计时</string>
+
+    <!-- Two-Page Minimal Navigation -->
+    <string name="nav_meditate">静坐</string>
+    <string name="nav_records">记录</string>
+
+    <!-- Meditation Home Stage -->
+    <string name="mode_countdown">定时</string>
+    <string name="mode_stopwatch">自由</string>
+    <string name="summary_prep">调息 %1$d 秒</string>
+    <string name="summary_no_prep">直接入座</string>
+    <string name="summary_interval">每 %1$d 分报时</string>
+    <string name="summary_no_interval">不报时</string>
+    <string name="summary_muted">收座无声</string>
+    <string name="summary_closing">收座 %1$s</string>
+    <string name="unit_minutes_full">分钟</string>
+    <string name="stopwatch_caption">自由静坐</string>
+    <string name="toggle_timer_mode_cd">轻触切换倒计时或自由正向计时</string>
+    <string name="vernier_ruler_cd">左右滑动调节静坐时长</string>
+    <string name="action_start_sit">开始静坐</string>
+
+    <!-- Audio & Rule Drawer -->
+    <string name="sound_drawer_trigger_cd">打开法器与音频设置</string>
+    <string name="drawer_tab_bell">法器与报时</string>
+    <string name="drawer_tab_ambient">引导与背景音</string>
+    <string name="config_prep_title">入座调息缓冲</string>
+    <string name="config_prep_off">无</string>
+    <string name="config_prep_seconds">%1$d 秒</string>
+    <string name="config_interval_title">阶段报时</string>
+    <string name="config_interval_off">关闭</string>
+    <string name="config_interval_minutes">每 %1$d 分</string>
+    <string name="config_bell_role_start">开座止静</string>
+    <string name="config_bell_role_end">下座开静</string>
+    <string name="config_bell_title">法器音源</string>
+    <string name="config_ambient_title">背景音频</string>
+    <string name="config_sound_mute">无声</string>
+    <string name="config_ambient_loop">循环</string>
+    <string name="config_ambient_once">单次</string>
+    <string name="action_import_ambient">导入引导或唱诵音频</string>
+    <string name="action_import_bell">导入法器音频</string>
+    <string name="audio_empty_ambient_hint">默认清净无背景音，可从本机导入个人引导录音或唱诵音频</string>
+    <string name="audio_preview_play_cd">试听</string>
+    <string name="audio_preview_stop_cd">停止</string>
+    <string name="audio_rename_cd">重命名</string>
+    <string name="audio_delete_cd">删除</string>
+    <string name="audio_rename_placeholder">音频名称</string>
+    <string name="action_confirm">保存</string>
+    <string name="action_cancel">取消</string>
+    <string name="audio_import_success">已导入</string>
+    <string name="audio_import_error">无法读取该音频文件</string>
+
+    <!-- Active Meditation Session -->
+    <string name="session_preparing_label">调息入座</string>
+    <string name="breath_inhale">吸 气</string>
+    <string name="breath_hold">驻 息</string>
+    <string name="breath_exhale">呼 气</string>
+    <string name="breath_toggle_cd">切换呼吸微光</string>
+    <string name="volume_panel_cd">调节音量</string>
+    <string name="volume_bell_label">法器音量</string>
+    <string name="volume_ambient_label">背景音量</string>
+    <string name="action_pause">暂停</string>
+    <string name="action_resume">继续</string>
+    <string name="action_finish_early">结束</string>
+    <string name="action_discard_session">放弃本次</string>
+
+    <!-- Completion Receipt & Reflection Note -->
+    <string name="complete_title">止静圆满</string>
+    <string name="complete_note_label">修习随笔</string>
+    <string name="complete_note_placeholder">写下此刻身心觉受或坐香心得，一同存入日历…</string>
+    <string name="action_save_record">存入日历</string>
+    <string name="action_skip_record">暂不记录</string>
+
+    <!-- Records, Monthly Buddhist Calendar & Journal -->
+    <string name="calendar_prev_month_cd">上个月</string>
+    <string name="calendar_next_month_cd">下个月</string>
+    <string name="calendar_today">今</string>
+    <string name="action_write_calendar_note">写随笔</string>
+    <string name="action_edit_note">编辑随笔</string>
+    <string name="calendar_note_placeholder">记录当日禅修心得、法喜或日常觉察…</string>
+    <string name="calendar_note_only_tag">修习随笔</string>
+    <string name="day_no_sessions">当日尚无静坐与随笔记录</string>
+    <string name="session_delete_cd">删除记录</string>
+    <string name="preferences_button_cd">打开偏好设置</string>
+    <string name="settings_sheet_title">偏好设置</string>
+    <string name="settings_timing">计时与声音</string>
+    <string name="settings_appearance">外观与日历</string>
+    <string name="settings_about">关于与更新</string>
+    <string name="theme_ember">宣纸</string>
+    <string name="theme_grove">竹青</string>
+    <string name="theme_ocean">远山</string>
+    <string name="theme_dark">玄墨</string>
+    <string name="theme_system">随系统</string>
+    <string name="setting_buddhist_calendar">同步佛历与斋日</string>
+    <string name="setting_breath_guide">静坐时显示呼吸气韵</string>
+    <string name="setting_keep_screen_on">静坐期间屏幕常亮</string>
+    <string name="timer_service_channel">静坐计时</string>
+    <string name="timer_service_running">静坐计时中</string>
+    <string name="timer_service_paused">静坐计时已暂停</string>
+    <string name="timer_service_completed">静坐已结束</string>
+    <string name="timer_service_open">点按返回静坐页面</string>
+    <string name="timer_exact_alarm_settings">省电时提示可能延迟 · 允许精确闹钟</string>
+    <string name="timer_exact_alarm_unavailable">系统未允许精确闹钟，省电时提示可能延迟。</string>
+    <string name="setting_timer_notification">锁屏计时通知</string>
+    <string name="setting_timer_notification_explanation">显示静坐状态；关闭通知不影响计时和铃声。</string>
+    <string name="setting_timer_notification_manage">管理</string>
+    <string name="setting_timer_notification_enable">开启</string>
+</resources>

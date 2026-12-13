@@ -1,0 +1,78 @@
+name: Android checks
+on:
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'gradlew*'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.env.example'
+      - '.github/workflows/android.yml'
+  push:
+    branches: [main, 'release/android-v3.0']
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'gradlew*'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.env.example'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  debug:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Select Java 21 and verify Android SDK
+        run: |
+          test -x "$JAVA_HOME_21_X64/bin/java"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [[ ! -f "$sdk/platforms/android-36.1/android.jar" || ! -x "$sdk/build-tools/36.0.0/aapt2" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)"
+            test -x "$manager"
+            JAVA_HOME="$JAVA_HOME_21_X64" "$manager" --sdk_root="$sdk" --install "platforms;android-36.1" "build-tools;36.0.0"
+          fi
+          test -f "$sdk/platforms/android-36.1/android.jar"
+          test -x "$sdk/build-tools/36.0.0/aapt2"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+      - name: Lint, unit tests and debug APK
+        run: ./gradlew --no-daemon --stacktrace :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zen-timer-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build and verify the unsigned release variant
+        run: ./gradlew --no-daemon --stacktrace -PzenUnsignedRelease :app:lintRelease :app:assembleRelease
+      - name: Upload unsigned release input for offline signing
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zen-timer-unsigned-release-do-not-install
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload diagnostic reports
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zen-timer-android-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-*.*
+          if-no-files-found: ignore
+          retention-days: 7

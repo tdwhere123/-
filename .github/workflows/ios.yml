@@ -1,0 +1,32 @@
+name: iPhone build
+on:
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulator-build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Timer model tests
+        working-directory: ios
+        run: swift test
+      - name: Build app and lock-screen extension
+        working-directory: ios
+        run: |
+          xcodebuild -version
+          xcodebuild -project ZenTimer.xcodeproj -scheme ZenTimer \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build
+          test -d DerivedData/Build/Products/Debug-iphonesimulator/ZenTimer.app/PlugIns/ZenTimerLive.appex
