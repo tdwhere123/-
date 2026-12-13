@@ -19,20 +19,18 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,6 +72,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -91,7 +90,6 @@ import com.example.data.TimerMode
 import com.example.ui.ZenUiState
 import com.example.ui.components.ZenMotion
 import com.example.ui.components.ZenPebbleSwitch
-import com.example.ui.components.ZenPebbleVolumeSlider
 import com.example.ui.components.ZenSoftButton
 import com.example.ui.components.ZenSoftIconButton
 import com.example.ui.components.ZenSoftTextField
@@ -233,15 +231,15 @@ fun JournalSettingsScreen(
             state = listState,
             modifier = Modifier
                 .testTag("journal_history")
-                .fillMaxSize()
-                .widthIn(max = ZenSpacing.maxContentWidth),
+                .widthIn(max = ZenSpacing.maxContentWidth)
+                .fillMaxSize(),
             contentPadding = PaddingValues(
                 start = ZenSpacing.pageHorizontal,
                 end = ZenSpacing.pageHorizontal,
-                top = 10.dp,
+                top = 14.dp,
                 bottom = 56.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(ZenSpacing.sectionGap)
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             // 1. Editorial Metrics Strip + Buddhist Observance Ribbon
             item {
@@ -252,37 +250,18 @@ fun JournalSettingsScreen(
                     }
 
                     if (prefs.showBuddhistCalendar) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(IntrinsicSize.Min)
-                                .padding(top = 2.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(2.dp)
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .background(palette.accent.copy(alpha = 0.65f))
-                            )
-                            Text(
-                                text = if (selectedKey == todayKey) todayBannerText else
-                                    stringResource(R.string.journal_today_banner, todayBannerText),
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = ZenSerifFamily,
-                                    letterSpacing = 0.6.sp
-                                ),
-                                color = palette.textMuted,
-                                modifier = Modifier.testTag("today_observance_banner")
-                            )
-                        }
+                        Text(
+                            text = if (selectedKey == todayKey) todayBannerText else
+                                stringResource(R.string.journal_today_banner, todayBannerText),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = ZenSerifFamily),
+                            color = palette.textMuted,
+                            modifier = Modifier.testTag("today_observance_banner")
+                        )
                     }
                 }
             }
 
-            // 2. Refined Monthly Calendar with Ink-Wash Heatmap, Selective Holy Tags & Note Dots
+            // 2. Monthly Calendar with a Single Selection Wash and Record Marks
             item {
                 BorderlessBuddhistCalendar(
                     todayKey = todayKey,
@@ -302,13 +281,6 @@ fun JournalSettingsScreen(
             // 3. Selected Date Header + Direct "+ 写随笔" Action into Calendar
             item(key = "day-header") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(palette.hairlineBorder)
-                    )
-
                     AnimatedContent(
                         targetState = selectedKey,
                         transitionSpec = {
@@ -361,7 +333,7 @@ fun JournalSettingsScreen(
                                         isWritingDayNote = !isWritingDayNote
                                     },
                                     selected = isWritingDayNote,
-                                    height = 32.dp,
+                                    height = 36.dp,
                                     contentPadding = PaddingValues(horizontal = 12.dp),
                                     modifier = Modifier.testTag("add_calendar_note_button")
                                 ) {
@@ -369,12 +341,12 @@ fun JournalSettingsScreen(
                                         imageVector = Icons.Filled.Add,
                                         contentDescription = null,
                                         tint = if (isWritingDayNote) palette.actionFg else palette.text,
-                                        modifier = Modifier.size(13.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = stringResource(R.string.action_write_calendar_note),
-                                        style = MaterialTheme.typography.labelMedium.copy(
+                                        style = MaterialTheme.typography.bodySmall.copy(
                                             fontFamily = ZenSerifFamily,
                                             letterSpacing = 0.8.sp
                                         ),
@@ -417,7 +389,6 @@ fun JournalSettingsScreen(
                                 .fillMaxWidth()
                                 .clip(ZenRadius.tray)
                                 .background(palette.surface)
-                                .border(1.dp, palette.hairlineBorder, ZenRadius.tray)
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -486,7 +457,7 @@ fun JournalSettingsScreen(
                     Text(
                         text = stringResource(R.string.day_no_sessions),
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.textMuted.copy(alpha = 0.68f),
+                        color = palette.textMuted,
                         modifier = Modifier
                             .padding(top = 2.dp)
                             .testTag("selected_day_empty_card")
@@ -548,11 +519,9 @@ fun JournalSettingsScreen(
 
 @Composable
 private fun EditorialMetricsStrip(stats: JournalStats) {
-    val palette = ZenTheme.palette
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -566,13 +535,6 @@ private fun EditorialMetricsStrip(stats: JournalStats) {
                 .testTag("stat_total_minutes_card")
         )
 
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(32.dp)
-                .background(palette.hairlineBorder)
-        )
-
         MetricItem(
             label = stringResource(R.string.stat_total_sessions),
             value = stats.totalSessions.toString(),
@@ -581,13 +543,6 @@ private fun EditorialMetricsStrip(stats: JournalStats) {
             modifier = Modifier
                 .weight(1f)
                 .testTag("stat_total_sessions_card")
-        )
-
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(32.dp)
-                .background(palette.hairlineBorder)
         )
 
         MetricItem(
@@ -626,9 +581,9 @@ private fun MetricItem(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
+            style = MaterialTheme.typography.bodySmall.copy(
                 fontFamily = ZenSerifFamily,
-                letterSpacing = 1.0.sp
+                letterSpacing = 1.sp
             ),
             color = palette.textMuted
         )
@@ -705,7 +660,7 @@ private fun BorderlessBuddhistCalendar(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("monthly_calendar_card"),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Month Header + Subtle Directional Arrows
         Row(
@@ -717,30 +672,31 @@ private fun BorderlessBuddhistCalendar(
                 modifier = Modifier
                     .weight(1f)
                     .clip(ZenRadius.field)
-                    .clickable(onClickLabel = stringResource(R.string.journal_choose_date), onClick = onPickDate)
+                    .clickable(onClick = onPickDate)
                     .testTag("calendar_choose_date")
                     .padding(vertical = 4.dp)
             ) {
+                Text(
+                    text = "${displayedYear} 年 ${displayedMonthZero + 1} 月",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.text,
+                    modifier = Modifier.testTag("calendar_month_title")
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "${displayedYear} 年 ${displayedMonthZero + 1} 月",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).testTag("calendar_month_title")
-                    )
-                    Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp), palette.textMuted)
-                }
-                if (showBuddhistCalendar) {
-                    Text(
-                        text = "${midMonthBuddhistInfo.ganZhiYear} · ${midMonthBuddhistInfo.lunarMonthLabel}",
+                        text = stringResource(R.string.journal_choose_date),
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("calendar_buddhist_header")
+                        color = palette.accent
                     )
+                    Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(16.dp), palette.accent)
+                    if (showBuddhistCalendar) {
+                        Text(
+                            text = "${midMonthBuddhistInfo.ganZhiYear} · ${midMonthBuddhistInfo.lunarMonthLabel}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted,
+                            modifier = Modifier.padding(start = 8.dp).testTag("calendar_buddhist_header")
+                        )
+                    }
                 }
             }
 
@@ -751,7 +707,7 @@ private fun BorderlessBuddhistCalendar(
                 if (selectedKey != todayKey) {
                     ZenSoftButton(
                         onClick = onJumpToToday,
-                        height = 28.dp,
+                        height = 32.dp,
                         contentPadding = PaddingValues(horizontal = 10.dp),
                         modifier = Modifier.testTag("calendar_today_button")
                     ) {
@@ -802,10 +758,10 @@ private fun BorderlessBuddhistCalendar(
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(
+                        style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = ZenSerifFamily
                         ),
-                        color = palette.textMuted.copy(alpha = 0.68f)
+                        color = palette.textMuted
                     )
                 }
             }
@@ -849,7 +805,7 @@ private fun BorderlessBuddhistCalendar(
             val totalSlots = firstDayOffset + daysInMonth
             val rowCount = (totalSlots + 6) / 7
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 for (rowIdx in 0 until rowCount) {
                     Row(modifier = Modifier.fillMaxWidth()) {
                         for (colIdx in 0 until 7) {
@@ -864,24 +820,14 @@ private fun BorderlessBuddhistCalendar(
                                 val info = if (showBuddhistCalendar) dayInfos.getOrNull(dayNumber - 1) else null
                                 val selectiveLabel = info?.selectiveCellLabel
 
-                                val haloColor = when {
-                                    minutes >= 60 -> palette.accent.copy(alpha = if (palette.isDark) 0.54f else 0.36f)
-                                    minutes >= 30 -> palette.accent.copy(alpha = if (palette.isDark) 0.36f else 0.23f)
-                                    minutes >= 1 -> palette.accent.copy(alpha = if (palette.isDark) 0.22f else 0.13f)
-                                    isToday && !isSelected -> palette.softFill
-                                    else -> Color.Transparent
+                                // Leave the wash exclusively to the selection. A note has a dot;
+                                // a longer sit broadens that mark instead of painting a second halo.
+                                val markWidth = when {
+                                    minutes >= 60 -> 13.dp
+                                    minutes >= 30 -> 9.dp
+                                    minutes > 0 -> 6.dp
+                                    else -> 4.dp
                                 }
-
-                                val ringMod = if (isSelected) {
-                                    Modifier.border(
-                                        width = 1.25.dp,
-                                        color = if (minutes > 0 || hasNote) palette.accent else palette.text.copy(alpha = 0.65f),
-                                        shape = CircleShape
-                                    )
-                                } else {
-                                    Modifier
-                                }
-
                                 val dateDescription = stringResource(
                                     R.string.journal_date_records, yr, moZero + 1, dayNumber, recordCount(cellKey)
                                 )
@@ -899,19 +845,20 @@ private fun BorderlessBuddhistCalendar(
                                             indication = null,
                                             onClick = { onSelectDay(cellKey) }
                                         )
-                                        .padding(vertical = 2.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("calendar_day_$dayNumber")
                                 ) {
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .size(35.dp)
+                                            .width(36.dp)
+                                            .heightIn(min = 36.dp)
                                             .clip(CircleShape)
-                                            .background(haloColor)
-                                            .then(ringMod)
+                                            .background(if (isSelected) palette.softFillPressed else Color.Transparent)
                                     ) {
                                         Text(
                                             text = dayNumber.toString(),
+                                            modifier = Modifier.padding(vertical = 7.dp),
                                             style = MaterialTheme.typography.bodyMedium.copy(
                                                 fontFamily = ZenNumeralFamily,
                                                 fontWeight = if (isSelected || isToday || minutes > 0) {
@@ -920,25 +867,25 @@ private fun BorderlessBuddhistCalendar(
                                                     FontWeight.Normal
                                                 }
                                             ),
-                                            color = palette.text
+                                            color = if (isToday) palette.accent else palette.text
                                         )
 
-                                        // Subtle cinnabar/pine ink dot marking days with written reflections
-                                        if (hasNote) {
+                                        if (hasNote || minutes > 0) {
                                             Box(
                                                 modifier = Modifier
                                                     .align(Alignment.BottomCenter)
                                                     .padding(bottom = 3.dp)
-                                                    .size(3.5.dp)
+                                                    .width(markWidth)
+                                                    .height(3.5.dp)
                                                     .clip(CircleShape)
-                                                    .background(palette.accent)
+                                                    .background(if (hasNote) palette.accent else palette.textMuted)
                                             )
                                         }
                                     }
 
                                     if (showBuddhistCalendar) {
                                         Box(
-                                            modifier = Modifier.height(15.dp),
+                                            modifier = Modifier.heightIn(min = 15.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             if (selectiveLabel != null) {
@@ -951,11 +898,7 @@ private fun BorderlessBuddhistCalendar(
                                                         lineHeight = 13.sp,
                                                         fontWeight = if (isHoly) FontWeight.Medium else FontWeight.Normal
                                                     ),
-                                                    color = when {
-                                                        isHoly -> palette.accent
-                                                        info.isShuoWang -> palette.textMuted
-                                                        else -> palette.textMuted.copy(alpha = 0.72f)
-                                                    },
+                                                    color = if (isHoly) palette.accent else palette.textMuted,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Clip
                                                 )
@@ -998,7 +941,6 @@ private fun SessionHistoryRow(
             .fillMaxWidth()
             .clip(ZenRadius.tray)
             .background(palette.surface)
-            .border(1.dp, palette.hairlineBorder, ZenRadius.tray)
             .padding(horizontal = 18.dp, vertical = 15.dp)
             .testTag("session_history_card_${session.id}"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1048,7 +990,7 @@ private fun SessionHistoryRow(
                     Icon(
                         imageVector = Icons.Outlined.Edit,
                         contentDescription = stringResource(R.string.action_edit_note),
-                        tint = palette.textMuted.copy(alpha = 0.72f),
+                        tint = palette.textMuted,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -1062,7 +1004,7 @@ private fun SessionHistoryRow(
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = stringResource(R.string.session_delete_cd),
-                        tint = palette.textMuted.copy(alpha = 0.62f),
+                        tint = palette.textMuted,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -1221,88 +1163,64 @@ private fun PreferencesSheetContent(
             color = palette.text
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = stringResource(R.string.setting_theme_title),
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textMuted
+        PreferenceSection(stringResource(R.string.settings_timing)) {
+            PreferenceSwitchItem(
+                label = stringResource(R.string.setting_breath_guide),
+                checked = showBreathingGuide,
+                onCheckedChange = onToggleBreathGuide,
+                switchTag = "setting_breath_switch"
             )
-            ThemeSwatchRow(
-                currentMode = themeMode,
-                onSelectMode = onSelectThemeMode
+            PreferenceSwitchItem(
+                label = stringResource(R.string.setting_keep_screen_on),
+                checked = keepScreenOn,
+                onCheckedChange = onToggleKeepScreenOn,
+                switchTag = "setting_screen_on_switch"
             )
-        }
-
-        PreferenceSwitchItem(
-            label = stringResource(R.string.setting_buddhist_calendar),
-            checked = showBuddhistCalendar,
-            onCheckedChange = onToggleBuddhistCalendar,
-            switchTag = "setting_buddhist_calendar_switch"
-        )
-
-        PreferenceSwitchItem(
-            label = stringResource(R.string.setting_breath_guide),
-            checked = showBreathingGuide,
-            onCheckedChange = onToggleBreathGuide,
-            switchTag = "setting_breath_switch"
-        )
-
-        PreferenceSwitchItem(
-            label = stringResource(R.string.setting_keep_screen_on),
-            checked = keepScreenOn,
-            onCheckedChange = onToggleKeepScreenOn,
-            switchTag = "setting_screen_on_switch"
-        )
-
-        TimerNotificationPreference()
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.volume_bell_label),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textMuted
-                )
-                Text(
-                    text = "${(bellVolume * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textMuted
-                )
-            }
-            ZenPebbleVolumeSlider(
+            TimerNotificationPreference()
+            Spacer(Modifier.height(8.dp))
+            VolumeSliderRow(
+                label = stringResource(R.string.volume_bell_label),
                 value = bellVolume,
                 onValueChange = onBellVolumeChange,
-                modifier = Modifier.testTag("settings_bell_volume_slider")
+                sliderTag = "settings_bell_volume_slider"
             )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.volume_ambient_label),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textMuted
-                )
-                Text(
-                    text = "${(ambientVolume * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textMuted
-                )
-            }
-            ZenPebbleVolumeSlider(
+            VolumeSliderRow(
+                label = stringResource(R.string.volume_ambient_label),
                 value = ambientVolume,
                 onValueChange = onAmbientVolumeChange,
-                modifier = Modifier.testTag("settings_ambient_volume_slider")
+                sliderTag = "settings_ambient_volume_slider"
             )
         }
 
-        UpdatePreferences(updates)
+        PreferenceSection(stringResource(R.string.settings_appearance)) {
+            ThemeSwatchRow(currentMode = themeMode, onSelectMode = onSelectThemeMode)
+            PreferenceSwitchItem(
+                label = stringResource(R.string.setting_buddhist_calendar),
+                checked = showBuddhistCalendar,
+                onCheckedChange = onToggleBuddhistCalendar,
+                switchTag = "setting_buddhist_calendar_switch"
+            )
+        }
+
+        PreferenceSection(stringResource(R.string.settings_about)) {
+            UpdatePreferences(updates)
+        }
+    }
+}
+
+@Composable
+private fun PreferenceSection(title: String, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.2.sp),
+            color = ZenTheme.palette.accent,
+            modifier = Modifier.padding(bottom = 6.dp).semantics { heading() }
+        )
+        content()
     }
 }
 
@@ -1333,9 +1251,9 @@ private fun ThemeSwatchRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         swatches.forEach { spec ->
-            val selected = currentMode == spec.mode
+            val isSelected = currentMode == spec.mode
             val bg by animateColorAsState(
-                targetValue = if (selected) palette.surfaceSubtle else palette.fieldBg,
+                targetValue = if (isSelected) palette.surfaceSubtle else Color.Transparent,
                 animationSpec = ZenMotion.microTween(),
                 label = "swatch_bg"
             )
@@ -1346,6 +1264,7 @@ private fun ThemeSwatchRow(
                     .weight(1f)
                     .clip(ZenRadius.field)
                     .background(bg)
+                    .semantics { selected = isSelected }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -1357,14 +1276,13 @@ private fun ThemeSwatchRow(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(18.dp)
+                        .size(24.dp)
                         .clip(CircleShape)
                         .background(spec.dotBg)
-                        .border(1.dp, palette.hairlineBorder, CircleShape)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(7.dp)
+                            .size(12.dp)
                             .clip(CircleShape)
                             .background(spec.dotAccent)
                     )
@@ -1373,9 +1291,9 @@ private fun ThemeSwatchRow(
                 Text(
                     text = stringResource(spec.labelRes),
                     style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
+                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
                     ),
-                    color = if (selected) palette.text else palette.textMuted
+                    color = if (isSelected) palette.text else palette.textMuted
                 )
             }
         }

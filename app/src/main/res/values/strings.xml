@@ -6,8 +6,14 @@
     <string name="nav_records">记录</string>
 
     <!-- Meditation Home Stage -->
-    <string name="mode_countdown">倒计时</string>
-    <string name="mode_stopwatch">正向</string>
+    <string name="mode_countdown">定时</string>
+    <string name="mode_stopwatch">自由</string>
+    <string name="summary_prep">调息 %1$d 秒</string>
+    <string name="summary_no_prep">直接入座</string>
+    <string name="summary_interval">每 %1$d 分报时</string>
+    <string name="summary_no_interval">不报时</string>
+    <string name="summary_muted">收座无声</string>
+    <string name="summary_closing">收座 %1$s</string>
     <string name="unit_minutes_full">分钟</string>
     <string name="stopwatch_caption">自由静坐</string>
     <string name="toggle_timer_mode_cd">轻触切换倒计时或自由正向计时</string>
@@ -83,7 +89,9 @@
     <string name="session_delete_cd">删除记录</string>
     <string name="preferences_button_cd">打开偏好设置</string>
     <string name="settings_sheet_title">偏好设置</string>
-    <string name="setting_theme_title">纸色与外观</string>
+    <string name="settings_timing">计时与声音</string>
+    <string name="settings_appearance">外观与日历</string>
+    <string name="settings_about">关于与更新</string>
     <string name="theme_ember">宣纸</string>
     <string name="theme_grove">竹青</string>
     <string name="theme_ocean">远山</string>

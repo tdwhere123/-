@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -70,6 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,6 +84,7 @@ import com.example.ui.components.ZenEnsoVessel
 import com.example.ui.components.ZenMotion
 import com.example.ui.components.ZenPrimaryActionButton
 import com.example.ui.components.ZenSegmentedControl
+import com.example.ui.components.ZenSittingStage
 import com.example.ui.components.ZenSoftButton
 import com.example.ui.components.ZenSoftIconButton
 import com.example.ui.components.ZenSoftTextField
@@ -160,20 +161,26 @@ fun ZenHallScreen(
         label = "numeral_scrub_scale"
     )
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(palette.canvas)
-            .padding(horizontal = ZenSpacing.pageHorizontal),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(modifier = Modifier.weight(0.88f))
+    ZenSittingStage(modifier.background(palette.canvas)) { diameter ->
+        Spacer(Modifier.weight(0.8f))
+        ZenSegmentedControl(
+            items = listOf(
+                TimerMode.COUNTDOWN to stringResource(R.string.mode_countdown),
+                TimerMode.STOPWATCH to stringResource(R.string.mode_stopwatch)
+            ),
+            selectedItem = prefs.timerMode,
+            onSelect = onSelectTimerMode,
+            height = 40.dp,
+            modifier = Modifier.width(164.dp).padding(top = 12.dp),
+            itemTestTag = { if (it == TimerMode.COUNTDOWN) "mode_countdown" else "mode_stopwatch" }
+        )
+        Spacer(Modifier.height(16.dp))
 
         // 1. Continuous Calligraphic Zen Ensō + Tappable Sculptural Numeral
         ZenEnsoVessel(
             progress = 1f,
             isFreeMode = !isCountdown,
-            diameter = 268.dp,
+            diameter = diameter,
             modifier = ensoSwipeModifier
         ) {
             val centerInteraction = remember { MutableInteractionSource() }
@@ -276,7 +283,7 @@ fun ZenHallScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         // 2. Silky Horizontal Vernier Ruler (1..180 mins)
         ZenVernierTimeRuler(
@@ -288,34 +295,24 @@ fun ZenHallScreen(
 
         Spacer(modifier = Modifier.weight(1.06f))
 
-        // 3. Quiet Ritual & Audio Summary Line (`止静 木鱼三声 · 开静 引磬`)
-        val summaryParts = buildList {
-            val startBell = uiState.selectedStartBell
-            if (startBell != null && startBell.id != BuiltInSounds.ID_MUTE) {
-                add("止静 ${startBell.title}")
-            } else {
-                add("默照入座")
-            }
-
-            val endBell = uiState.selectedEndBell
-            if (endBell != null && endBell.id != BuiltInSounds.ID_MUTE) {
-                add("开静 ${endBell.title}")
-            } else {
-                add("无开静声")
-            }
-
-            val ambient = uiState.selectedAmbient
-            if (ambient != null && ambient.id != BuiltInSounds.ID_MUTE) {
-                add(ambient.title)
-            } else if (prefs.intervalMinutes > 0) {
-                add("每 ${prefs.intervalMinutes} 分报时")
-            }
-        }
+        // Keep the timing cues visible even when a guided track is selected.
+        val endBell = uiState.selectedEndBell
+        val muted = prefs.bellVolume <= 0f || prefs.endBellSoundId == BuiltInSounds.ID_MUTE
+        val hasInterval = !muted && prefs.intervalMinutes > 0 &&
+            (!isCountdown || prefs.intervalMinutes < prefs.targetMinutes)
+        val summary = listOf(
+            if (prefs.prepSeconds == 0) stringResource(R.string.summary_no_prep)
+            else stringResource(R.string.summary_prep, prefs.prepSeconds),
+            if (hasInterval) stringResource(R.string.summary_interval, prefs.intervalMinutes)
+            else stringResource(R.string.summary_no_interval),
+            if (muted || endBell == null) stringResource(R.string.summary_muted)
+            else stringResource(R.string.summary_closing, endBell.title)
+        ).joinToString("  ·  ")
 
         val audioTriggerInteraction = remember { MutableInteractionSource() }
         val audioTriggerPressed by audioTriggerInteraction.collectIsPressedAsState()
         val audioTriggerAlpha by animateFloatAsState(
-            targetValue = if (audioTriggerPressed) 0.55f else 0.86f,
+            targetValue = if (audioTriggerPressed) 0.65f else 1f,
             animationSpec = ZenMotion.microTween(),
             label = "audio_trigger_alpha"
         )
@@ -333,38 +330,41 @@ fun ZenHallScreen(
                     indication = null,
                     onClick = { showAudioRuleSheet = true }
                 )
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 4.dp, vertical = 8.dp)
                 .testTag("open_audio_drawer_button")
         ) {
             Text(
-                text = summaryParts.joinToString("  ·  "),
+                text = summary,
+                modifier = Modifier.weight(1f, fill = false),
+                textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textMuted,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.Filled.KeyboardArrowUp,
                 contentDescription = stringResource(R.string.sound_drawer_trigger_cd),
-                tint = palette.textMuted.copy(alpha = 0.60f),
-                modifier = Modifier.size(14.dp)
+                tint = palette.textMuted,
+                modifier = Modifier.size(16.dp)
             )
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         // 4. Single Poised Ink-Inverted Primary CTA
         ZenPrimaryActionButton(
             text = stringResource(R.string.action_start_sit),
             onClick = onStartMeditation,
-            height = 50.dp,
+            height = 52.dp,
             modifier = Modifier
-                .width(168.dp)
+                .width(192.dp)
                 .testTag("start_meditation_button")
         )
 
-        Spacer(modifier = Modifier.height(42.dp))
+        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(Modifier.weight(0.3f))
     }
 
     if (showAudioRuleSheet) {

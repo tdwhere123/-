@@ -339,7 +339,7 @@ private fun CenteredTwoPageTopBar(
                 ZenDestination.entries.forEach { dest ->
                     val selected = dest == currentDestination
                     val textColor by animateColorAsState(
-                        targetValue = if (selected) palette.text else palette.textMuted.copy(alpha = 0.58f),
+                        targetValue = if (selected) palette.text else palette.textMuted,
                         animationSpec = ZenMotion.microTween(),
                         label = "top_tab_text_color"
                     )

@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -39,10 +41,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -81,6 +89,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +100,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.ZenNumeralFamily
 import com.example.ui.theme.ZenRadius
+import com.example.ui.theme.ZenSpacing
 import com.example.ui.theme.ZenTheme
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -153,6 +163,35 @@ fun rememberReducedMotionEnabled(): Boolean {
                 1f
             ) == 0f
         }.getOrDefault(false)
+    }
+}
+
+/** Keep the ink and its controls on one axis. On short windows, let the controls
+ * scroll into reach rather than squeezing or clipping the bottom action. */
+@Composable
+internal fun ZenSittingStage(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.(diameter: Dp) -> Unit
+) {
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val diameter = minOf(
+            maxWidth - ZenSpacing.pageHorizontal * 2,
+            (maxHeight * 0.48f).coerceIn(248.dp, 292.dp)
+        ).coerceAtLeast(1.dp)
+        Column(
+            modifier = Modifier
+                .widthIn(max = ZenSpacing.maxContentWidth)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .padding(horizontal = ZenSpacing.pageHorizontal),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            content(diameter)
+        }
     }
 }
 
@@ -500,7 +539,7 @@ fun ZenVernierTimeRuler(
             fontFamily = ZenNumeralFamily,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Light,
-            color = palette.textMuted.copy(alpha = 0.68f),
+            color = palette.textMuted,
             fontFeatureSettings = "tnum"
         )
     }
@@ -871,11 +910,10 @@ fun <T> ZenSegmentedControl(
                     spotColor = Color.Black.copy(alpha = 0.05f)
                 )
                 .clip(CircleShape)
-                .background(palette.surface)
-                .border(1.dp, palette.hairlineBorder, CircleShape)
+                .background(if (palette.isDark) palette.softFillPressed else palette.surface)
         )
 
-        Row(modifier = Modifier.fillMaxSize()) {
+        Row(modifier = Modifier.fillMaxSize().selectableGroup()) {
             items.forEach { (value, label) ->
                 val isSelected = value == selectedItem
                 val textColor by animateColorAsState(
@@ -890,7 +928,9 @@ fun <T> ZenSegmentedControl(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .clickable(
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = { onSelect(value) }
@@ -932,7 +972,7 @@ fun ZenSoftTextField(
         label = "soft_field_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isFocused) palette.accent.copy(alpha = 0.45f) else palette.hairlineBorder,
+        targetValue = if (isFocused) palette.accent.copy(alpha = 0.45f) else Color.Transparent,
         animationSpec = ZenMotion.microTween(),
         label = "soft_field_border"
     )
@@ -962,7 +1002,7 @@ fun ZenSoftTextField(
                             lineHeight = 21.sp,
                             letterSpacing = 0.4.sp
                         ),
-                        color = palette.textMuted.copy(alpha = 0.72f)
+                        color = palette.textMuted
                     )
                 }
                 innerTextField()

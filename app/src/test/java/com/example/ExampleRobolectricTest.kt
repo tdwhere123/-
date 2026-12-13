@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -105,6 +106,15 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("target_duration_display", useUnmergedTree = true).assertIsDisplayed()
 
+        // Both visible options and the original center shortcut edit the same timer mode.
+        composeTestRule.onNodeWithTag("mode_countdown").assertIsSelected()
+        composeTestRule.onNodeWithText("自由").performClick()
+        composeTestRule.onNodeWithTag("mode_stopwatch").assertIsSelected()
+        composeTestRule.onNodeWithTag("stopwatch_infinity_display", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("定时").performClick()
+        composeTestRule.onNodeWithTag("mode_countdown").assertIsSelected()
+        composeTestRule.onNodeWithTag("target_duration_display", useUnmergedTree = true).assertIsDisplayed()
+
         // Open ritual & audio drawer and verify separate start/end bell role toggles
         composeTestRule.onNodeWithTag("open_audio_drawer_button").performClick()
         composeTestRule.waitForIdle()
@@ -129,6 +139,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("stat_total_minutes_card").assertIsDisplayed()
         composeTestRule.onNodeWithTag("today_observance_banner").assertIsDisplayed()
         composeTestRule.onNodeWithTag("monthly_calendar_card").assertIsDisplayed()
+        composeTestRule.onNodeWithText("选择日期", useUnmergedTree = true).assertIsDisplayed()
 
         // Write a reflection note directly into the selected calendar date
         composeTestRule.onNodeWithTag("add_calendar_note_button").performClick()
@@ -141,6 +152,8 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("open_preferences_button").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("计时与声音").assertIsDisplayed()
+        composeTestRule.onNodeWithText("外观与日历").assertIsDisplayed()
         composeTestRule.onNodeWithTag("setting_buddhist_calendar_switch").assertIsDisplayed()
         composeTestRule.onNodeWithTag("theme_option_dark").performClick()
         composeTestRule.waitForIdle()
