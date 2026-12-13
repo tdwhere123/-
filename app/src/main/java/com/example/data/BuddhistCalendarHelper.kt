@@ -140,24 +140,10 @@ object BuddhistCalendarHelper {
         )
     }
 
-    /**
-     * Generates a quiet single-line practitioner banner for today:
-     * Shows today's Buddhist Era & Lunar date, plus today's observance or the nearest upcoming holy/zhai day.
-     */
-    fun getTodayObservanceBanner(year: Int, monthZeroBased: Int, dayOfMonth: Int): String {
+    /** A short date-free hint so the journal doesn't repeat the selected day's lunar date. */
+    fun getNextObservanceHint(year: Int, monthZeroBased: Int, dayOfMonth: Int): String? {
         val today = getDayInfo(year, monthZeroBased, dayOfMonth)
-        val base = "佛历 ${today.buddhistEraYear} 年 · 农历${today.lunarMonthLabel}${today.lunarDayShortLabel}"
-
-        if (today.holyDayFull != null) {
-            return "$base · 今日${today.holyDayShort ?: today.holyDayFull}"
-        }
-        if (today.isShuoWang) {
-            val sw = if (today.lunarDay == 1) "朔日十斋" else "望日十斋"
-            return "$base · 今日$sw"
-        }
-        if (today.isTenZhaiDay) {
-            return "$base · 今日十斋"
-        }
+        if (today.holyDayFull != null || today.isTenZhaiDay) return null
 
         // Look ahead up to 15 days for the next holy day or Ten-Zhai observance
         val probeCal = Calendar.getInstance().apply {
@@ -173,14 +159,14 @@ object BuddhistCalendarHelper {
             )
             if (nextInfo.holyDayShort != null) {
                 val whenStr = if (offset == 1) "明日" else "${offset}日后"
-                return "$base · ${whenStr}${nextInfo.holyDayShort}"
+                return "${whenStr}${nextInfo.holyDayShort}"
             }
             if (nextInfo.isTenZhaiDay) {
                 val whenStr = if (offset == 1) "明日" else "${offset}日后"
-                return "$base · ${whenStr}十斋"
+                return "${whenStr}十斋"
             }
         }
-        return base
+        return null
     }
 
     private fun computeLunarMonthLength(currentNoonMillis: Long, currentLunarDay: Int): Int {

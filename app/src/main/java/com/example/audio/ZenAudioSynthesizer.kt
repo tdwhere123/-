@@ -1,6 +1,8 @@
 package com.example.audio
 
 import android.content.Context
+import android.util.AtomicFile
+import com.example.R
 import com.example.data.BuiltInSounds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -14,8 +16,7 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 /**
- * Synthesizes authentic Chinese Chan hall ritual instruments (`木鱼三声`, `引磬`, `木鱼单声`, `颂钵`, `古钟`)
- * as clean PCM WAV files on device. Zero synthetic rain or white-noise filler tracks.
+ * Installs recorded wooden-fish cues and generates the remaining instrument WAV files.
  */
 class ZenAudioSynthesizer(private val context: Context) {
 
@@ -25,8 +26,8 @@ class ZenAudioSynthesizer(private val context: Context) {
 
     fun getBuiltInFilePath(soundId: String): String? {
         return when (soundId) {
-            BuiltInSounds.ID_WOODEN_FISH_3 -> File(outputDir, "wooden_fish_three_v2.wav").absolutePath
-            BuiltInSounds.ID_WOODEN_FISH_1 -> File(outputDir, "wooden_fish_single_v2.wav").absolutePath
+            BuiltInSounds.ID_WOODEN_FISH_3 -> File(outputDir, "wooden_fish_three_recorded_v1.ogg").absolutePath
+            BuiltInSounds.ID_WOODEN_FISH_1 -> File(outputDir, "wooden_fish_single_recorded_v1.ogg").absolutePath
             BuiltInSounds.ID_YINQING -> File(outputDir, "yinqing_chime_v2.wav").absolutePath
             BuiltInSounds.ID_SINGING_BOWL -> File(outputDir, "singing_bowl.wav").absolutePath
             BuiltInSounds.ID_TEMPLE_BELL -> File(outputDir, "temple_bell.wav").absolutePath
@@ -35,15 +36,8 @@ class ZenAudioSynthesizer(private val context: Context) {
     }
 
     suspend fun ensureBuiltInSoundsReady() = withContext(Dispatchers.IO) {
-        val wf3File = File(outputDir, "wooden_fish_three_v2.wav")
-        if (!wf3File.exists() || wf3File.length() < 1024L) {
-            writeWav(wf3File, generateWoodenFishThreeStrikes())
-        }
-
-        val wf1File = File(outputDir, "wooden_fish_single_v2.wav")
-        if (!wf1File.exists() || wf1File.length() < 1024L) {
-            writeWav(wf1File, generateWoodenFishSingleStrike())
-        }
+        installRecording(BuiltInSounds.ID_WOODEN_FISH_3, R.raw.wooden_fish_three)
+        installRecording(BuiltInSounds.ID_WOODEN_FISH_1, R.raw.wooden_fish_single)
 
         val yinqingFile = File(outputDir, "yinqing_chime_v2.wav")
         if (!yinqingFile.exists() || yinqingFile.length() < 1024L) {
@@ -61,67 +55,18 @@ class ZenAudioSynthesizer(private val context: Context) {
         }
     }
 
-    /**
-     * Physical cavity resonance of a carved camphor-wood temple Wooden Fish (`木鱼`):
-     * Warm hollow slit-cavity fundamental (~386 Hz with slight impact pitch-drop),
-     * woody shell second mode (~778 Hz), warm low body (~248 Hz), and soft wooden mallet knock.
-     */
-    private fun sampleSingleWoodenFishAt(localTimeSec: Double): Double {
-        if (localTimeSec < 0.0 || localTimeSec > 0.95) return 0.0
-        val attack = if (localTimeSec < 0.0028) (localTimeSec / 0.0028) else 1.0
-
-        // Slight instantaneous cavity compression pitch bend on mallet contact
-        val pitchEnv = 1.0 + 0.022 * exp(-localTimeSec * 130.0)
-        val phaseMain = 2.0 * PI * 386.0 * pitchEnv * localTimeSec
-
-        val cavityFundamental = sin(phaseMain) * exp(-localTimeSec * 11.2) * 0.62
-        val warmWoodBody = sin(2.0 * PI * 248.0 * localTimeSec) * exp(-localTimeSec * 9.5) * 0.24
-        val upperShell = sin(2.0 * PI * 778.0 * pitchEnv * localTimeSec) * exp(-localTimeSec * 18.5) * 0.20
-        val malletKnock = (
-            sin(2.0 * PI * 1190.0 * localTimeSec) * 0.14 +
-                sin(2.0 * PI * 1680.0 * localTimeSec) * 0.08
-            ) * exp(-localTimeSec * 95.0)
-
-        return (cavityFundamental + warmWoodBody + upperShell + malletKnock) * attack
-    }
-
-    /**
-     * Traditional Chan Hall `止静木鱼三声` (笃 —— 笃 —— 笃):
-     * Three unhurried, grounded strikes settling mind and breath into stillness.
-     */
-    private fun generateWoodenFishThreeStrikes(): ShortArray {
-        val durationSec = 3.45
-        val totalSamples = (sampleRate * durationSec).toInt()
-        val samples = ShortArray(totalSamples)
-        val strikeTimes = doubleArrayOf(0.03, 1.16, 2.34)
-        val strikeGains = doubleArrayOf(0.94, 0.89, 0.83)
-
-        for (i in 0 until totalSamples) {
-            val t = i.toDouble() / sampleRate
-            var acc = 0.0
-            for (k in strikeTimes.indices) {
-                acc += sampleSingleWoodenFishAt(t - strikeTimes[k]) * strikeGains[k]
-            }
-            val tailFade = if (t > durationSec - 0.18) {
-                ((durationSec - t) / 0.18).coerceIn(0.0, 1.0)
-            } else {
-                1.0
-            }
-            samples[i] = ((acc * tailFade).coerceIn(-0.95, 0.95) * Short.MAX_VALUE).toInt().toShort()
+    private fun installRecording(id: String, resource: Int) {
+        val file = File(requireNotNull(getBuiltInFilePath(id)))
+        if (file.length() >= 1024L) return
+        val atomicFile = AtomicFile(file)
+        val stream = atomicFile.startWrite()
+        try {
+            context.resources.openRawResource(resource).use { it.copyTo(stream) }
+            atomicFile.finishWrite(stream)
+        } catch (failure: Exception) {
+            atomicFile.failWrite(stream)
+            throw failure
         }
-        return samples
-    }
-
-    private fun generateWoodenFishSingleStrike(): ShortArray {
-        val durationSec = 1.05
-        val totalSamples = (sampleRate * durationSec).toInt()
-        val samples = ShortArray(totalSamples)
-        for (i in 0 until totalSamples) {
-            val t = i.toDouble() / sampleRate
-            val value = sampleSingleWoodenFishAt(t - 0.02) * 0.92
-            samples[i] = (value.coerceIn(-0.95, 0.95) * Short.MAX_VALUE).toInt().toShort()
-        }
-        return samples
     }
 
     /**

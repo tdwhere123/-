@@ -17,7 +17,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -57,10 +56,12 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -72,6 +73,7 @@ import com.example.ui.components.ZenEnsoVessel
 import com.example.ui.components.ZenMotion
 import com.example.ui.components.ZenPebbleVolumeSlider
 import com.example.ui.components.ZenPrimaryActionButton
+import com.example.ui.components.ZenSittingStage
 import com.example.ui.components.ZenSoftButton
 import com.example.ui.components.ZenSoftIconButton
 import com.example.ui.components.ZenSoftTextField
@@ -221,20 +223,15 @@ private fun PreparingStage(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .widthIn(max = ZenSpacing.maxContentWidth)
-            .padding(horizontal = ZenSpacing.pageHorizontal, vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    ZenSittingStage { diameter ->
+        Spacer(Modifier.height(16.dp))
         Spacer(modifier = Modifier.weight(0.92f))
 
         ZenEnsoVessel(
             progress = if (reducedMotion) fallbackProgress else liveProgress,
             isContinuousFrameDriven = !reducedMotion,
             showActiveEmber = true,
-            diameter = 268.dp
+            diameter = diameter
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 AnimatedContent(
@@ -370,13 +367,8 @@ private fun RunningStage(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .widthIn(max = ZenSpacing.maxContentWidth)
-            .padding(horizontal = ZenSpacing.pageHorizontal, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    ZenSittingStage { diameter ->
+        Spacer(Modifier.height(16.dp))
         // 1. Minimalist Top Row
         Row(
             modifier = Modifier
@@ -386,7 +378,10 @@ private fun RunningStage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = ambientTitle ?: "",
+                text = ambientTitle.orEmpty(),
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textMuted
             )
@@ -434,23 +429,29 @@ private fun RunningStage(
             showBreathHalo = showBreathingGuide,
             showActiveEmber = phase.targetSeconds != null && !phase.isPaused,
             breathPhase = organicBreathPhase,
-            diameter = 268.dp
+            diameter = diameter
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val displaySeconds = phase.remainingSeconds ?: phase.elapsedSeconds
                 val clockText = formatClockTime(displaySeconds)
+                // Fit the full clock inside the ink stroke, including hours and large fonts.
+                val clockSize = with(LocalDensity.current) {
+                    val maxGlyphWidth = (diameter - 76.dp).coerceAtLeast(1.dp) / (0.56f * clockText.length)
+                    minOf(if (clockText.length >= 7) 44.sp.toDp() else 56.sp.toDp(), maxGlyphWidth).toSp()
+                }
                 Text(
                     text = clockText,
-                    style = if (clockText.length >= 7) {
-                        MaterialTheme.typography.displayMedium.copy(fontSize = 44.sp)
-                    } else {
-                        MaterialTheme.typography.displayMedium
-                    },
-                    color = palette.text.copy(alpha = if (phase.isPaused) 0.65f else 1f),
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontSize = clockSize,
+                        lineHeight = clockSize * 1.15f,
+                        letterSpacing = 0.sp
+                    ),
+                    maxLines = 1,
+                    color = if (phase.isPaused) palette.textMuted else palette.text,
                     modifier = Modifier.testTag("active_timer_clock")
                 )
 
-                if (showBreathingGuide) {
+                if (showBreathingGuide || phase.isPaused) {
                     Spacer(modifier = Modifier.height(10.dp))
                     AnimatedContent(
                         targetState = breathCue,
@@ -461,10 +462,7 @@ private fun RunningStage(
                     ) { cue ->
                         Text(
                             text = cue,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = ZenSerifFamily,
-                                letterSpacing = 3.0.sp
-                            ),
+                            style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 3.sp),
                             color = palette.textMuted,
                             modifier = Modifier.testTag("breath_phase_label")
                         )
@@ -491,7 +489,6 @@ private fun RunningStage(
                         .fillMaxWidth()
                         .clip(ZenRadius.card)
                         .background(palette.surface)
-                        .border(1.dp, palette.hairlineBorder, ZenRadius.card)
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -511,35 +508,34 @@ private fun RunningStage(
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.widthIn(max = 272.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ZenSoftButton(
                     onClick = onTogglePauseResume,
+                    selected = phase.isPaused,
                     height = 48.dp,
-                    modifier = Modifier
-                        .width(128.dp)
-                        .testTag("pause_resume_button")
+                    modifier = Modifier.weight(1f).testTag("pause_resume_button")
                 ) {
                     Text(
-                        text = if (phase.isPaused) {
-                            stringResource(R.string.action_resume)
-                        } else {
-                            stringResource(R.string.action_pause)
-                        },
+                        text = stringResource(if (phase.isPaused) R.string.action_resume else R.string.action_pause),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (phase.isPaused) palette.actionFg else palette.text
+                    )
+                }
+
+                ZenSoftButton(
+                    onClick = onFinishEarly,
+                    height = 48.dp,
+                    modifier = Modifier.weight(1f).testTag("finish_session_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_finish_early),
                         style = MaterialTheme.typography.labelLarge,
                         color = palette.text
                     )
                 }
-
-                ZenPrimaryActionButton(
-                    text = stringResource(R.string.action_finish_early),
-                    onClick = onFinishEarly,
-                    height = 48.dp,
-                    modifier = Modifier
-                        .width(128.dp)
-                        .testTag("finish_session_button")
-                )
             }
 
             AnimatedVisibility(
@@ -569,7 +565,7 @@ private fun RunningStage(
 }
 
 @Composable
-private fun VolumeSliderRow(
+internal fun VolumeSliderRow(
     label: String,
     value: Float,
     onValueChange: (Float) -> Unit,
@@ -583,12 +579,12 @@ private fun VolumeSliderRow(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textMuted
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.text
             )
             Text(
                 text = "${(value * 100).toInt()}%",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = palette.textMuted
             )
         }
@@ -631,13 +627,12 @@ private fun CompletedReceiptStage(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
             .widthIn(max = 420.dp)
+            .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(ZenSpacing.pageHorizontal)
             .clip(ZenRadius.card)
             .background(palette.surface)
-            .border(1.dp, palette.hairlineBorder, ZenRadius.card)
             .padding(horizontal = 26.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)

@@ -6,8 +6,14 @@
     <string name="nav_records">记录</string>
 
     <!-- Meditation Home Stage -->
-    <string name="mode_countdown">倒计时</string>
-    <string name="mode_stopwatch">正向</string>
+    <string name="mode_countdown">定时</string>
+    <string name="mode_stopwatch">自由</string>
+    <string name="summary_prep">调息 %1$d 秒</string>
+    <string name="summary_no_prep">直接入座</string>
+    <string name="summary_interval">每 %1$d 分报时</string>
+    <string name="summary_no_interval">不报时</string>
+    <string name="summary_muted">收座无声</string>
+    <string name="summary_closing">收座 %1$s</string>
     <string name="unit_minutes_full">分钟</string>
     <string name="stopwatch_caption">自由静坐</string>
     <string name="toggle_timer_mode_cd">轻触切换倒计时或自由正向计时</string>
@@ -66,12 +72,6 @@
     <string name="action_skip_record">暂不记录</string>
 
     <!-- Records, Monthly Buddhist Calendar & Journal -->
-    <string name="stat_total_minutes">累计静坐</string>
-    <string name="stat_total_sessions">圆满座次</string>
-    <string name="stat_current_streak">连续修习</string>
-    <string name="unit_minutes">分钟</string>
-    <string name="unit_sessions">座</string>
-    <string name="unit_days">天</string>
     <string name="calendar_prev_month_cd">上个月</string>
     <string name="calendar_next_month_cd">下个月</string>
     <string name="calendar_today">今</string>
@@ -83,7 +83,9 @@
     <string name="session_delete_cd">删除记录</string>
     <string name="preferences_button_cd">打开偏好设置</string>
     <string name="settings_sheet_title">偏好设置</string>
-    <string name="setting_theme_title">纸色与外观</string>
+    <string name="settings_timing">计时与声音</string>
+    <string name="settings_appearance">外观与日历</string>
+    <string name="settings_about">关于与更新</string>
     <string name="theme_ember">宣纸</string>
     <string name="theme_grove">竹青</string>
     <string name="theme_ocean">远山</string>
@@ -92,4 +94,15 @@
     <string name="setting_buddhist_calendar">同步佛历与斋日</string>
     <string name="setting_breath_guide">静坐时显示呼吸气韵</string>
     <string name="setting_keep_screen_on">静坐期间屏幕常亮</string>
+    <string name="timer_service_channel">静坐计时</string>
+    <string name="timer_service_running">静坐计时中</string>
+    <string name="timer_service_paused">静坐计时已暂停</string>
+    <string name="timer_service_completed">静坐已结束</string>
+    <string name="timer_service_open">点按返回静坐页面</string>
+    <string name="timer_exact_alarm_settings">省电时提示可能延迟 · 允许精确闹钟</string>
+    <string name="timer_exact_alarm_unavailable">系统未允许精确闹钟，省电时提示可能延迟。</string>
+    <string name="setting_timer_notification">锁屏计时通知</string>
+    <string name="setting_timer_notification_explanation">显示静坐状态；关闭通知不影响计时和铃声。</string>
+    <string name="setting_timer_notification_manage">管理</string>
+    <string name="setting_timer_notification_enable">开启</string>
 </resources>
