@@ -28,11 +28,13 @@ import com.example.R
 
 class MeditationTimerService : Service() {
     private val timer by lazy { MeditationTimer.get(this) }
+    private val closingCues by lazy { ClosingCueStore(this) }
     private val alarms by lazy { getSystemService(AlarmManager::class.java) }
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
     private var scheduled: NextDeadlines? = null
+    private var scheduledClosing: ClosingCue? = null
     private var previousTitle: Int? = null
     private var receiverRegistered = false
     private val tick = object : Runnable {
@@ -73,7 +75,7 @@ class MeditationTimerService : Service() {
             ContextCompat.registerReceiver(this, timeChanged, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
             receiverRegistered = true
         }
-        if (!timer.attach(this)) {
+        if (!timer.attach(this) && (intent?.action != RECOVER_END || !timer.recoverClosingCue(this))) {
             stopSelf()
         } else {
             handler.removeCallbacks(tick)
@@ -83,7 +85,9 @@ class MeditationTimerService : Service() {
         return START_NOT_STICKY
     }
 
-    internal fun updateDeadlines(next: NextDeadlines, paused: Boolean, completed: Boolean = false) {
+    internal fun updateDeadlines(
+        next: NextDeadlines, paused: Boolean, completed: Boolean = false, closing: ClosingCue? = null
+    ) {
         val title = when {
             paused -> R.string.timer_service_paused
             completed -> R.string.timer_service_completed
@@ -96,6 +100,11 @@ class MeditationTimerService : Service() {
             ) {
                 notifications.notify(NOTIFICATION_ID, notification(title))
             }
+        }
+        if (scheduled == next && scheduledClosing == closing) return
+        if (scheduledClosing != closing) {
+            closingCues.replace(closing)
+            scheduledClosing = closing
         }
         if (scheduled == next) return
         val exact = canScheduleExact()
@@ -137,6 +146,10 @@ class MeditationTimerService : Service() {
         timer.reportExactAlarmUnavailable(alarmMissing)
     }
 
+    internal fun holdForClosingAudio(playbackMs: Long) {
+        if (playbackMs > 0L) holdUntil(playbackMs + 1000L)
+    }
+
     internal fun refreshAlarmPermission() {
         scheduled = null
         timer.refresh()
@@ -157,7 +170,8 @@ class MeditationTimerService : Service() {
     }
 
     private fun cueIntent(request: Int) = PendingIntent.getBroadcast(this, request,
-        Intent(this, TimerCueReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
+        Intent(this, TimerCueReceiver::class.java).setAction(if (request == END) END_ALARM else INTERMEDIATE_ALARM),
+        PendingIntent.FLAG_IMMUTABLE)
 
     private fun appIntent() = PendingIntent.getActivity(this, 0,
         Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -179,13 +193,18 @@ class MeditationTimerService : Service() {
         handler.removeCallbacks(tick)
         if (receiverRegistered) unregisterReceiver(timeChanged)
         alarms.cancel(cueIntent(INTERMEDIATE))
-        alarms.cancel(cueIntent(END))
+        // Closing is independent of service/process lifetime. An explicit pause,
+        // discard or completion has already canceled it and cleared its record.
+        if (closingCues.active() == null) alarms.cancel(cueIntent(END))
         holdUntil(null)
         timer.detach(this)
         super.onDestroy()
     }
 
-    private companion object {
+    internal companion object {
+        const val END_ALARM = "com.tdwhere.zentimer.END_ALARM"
+        const val INTERMEDIATE_ALARM = "com.tdwhere.zentimer.INTERMEDIATE_ALARM"
+        const val RECOVER_END = "com.tdwhere.zentimer.RECOVER_END"
         const val CHANNEL = "meditation_timer"
         const val NOTIFICATION_ID = 17
         const val INTERMEDIATE = 101
@@ -195,5 +214,16 @@ class MeditationTimerService : Service() {
 
 /** An OS delivery and a scheduler tick race on the same main-thread timeline. */
 class TimerCueReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = MeditationTimer.get(context).refresh()
+    override fun onReceive(context: Context, intent: Intent) {
+        val timer = MeditationTimer.get(context)
+        timer.refresh()
+        if (intent.action == MeditationTimerService.END_ALARM && timer.hasRecoverableClosingCue()) {
+            // Exact alarms set for a user action may start a foreground service.
+            // The usual in-process path has already consumed and cleared this cue.
+            runCatching {
+                ContextCompat.startForegroundService(context, Intent(context, MeditationTimerService::class.java)
+                    .setAction(MeditationTimerService.RECOVER_END))
+            }
+        }
+    }
 }
