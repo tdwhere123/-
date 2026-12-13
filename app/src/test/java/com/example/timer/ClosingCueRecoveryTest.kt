@@ -20,6 +20,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 
@@ -85,7 +86,7 @@ class ClosingCueRecoveryTest {
         val cue = ClosingCue(now + 1_800_000L, 1800, TimerMode.COUNTDOWN, null, 0.85f, "无声")
         store.replace(cue)
         val alarms = app.getSystemService(AlarmManager::class.java)
-        shadowOf(alarms).setCanScheduleExactAlarms(true)
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         val receiver = TimerCueReceiver()
         val wall = System.currentTimeMillis()
 
@@ -107,7 +108,7 @@ class ClosingCueRecoveryTest {
         val cue = ClosingCue(SystemClock.elapsedRealtime() + 1_800_000L, 1800,
             TimerMode.COUNTDOWN, null, 0.85f, "无声")
         val alarms = app.getSystemService(AlarmManager::class.java)
-        shadowOf(alarms).setCanScheduleExactAlarms(true)
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         store.replace(cue)
         Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 6)
         TimerCueReceiver().onReceive(app, Intent(Intent.ACTION_TIME_CHANGED))
@@ -126,7 +127,7 @@ class ClosingCueRecoveryTest {
             TimerMode.COUNTDOWN, null, 0.85f, "无声")
         ClosingCueStore(app).replace(cue)
         val alarms = app.getSystemService(AlarmManager::class.java)
-        shadowOf(alarms).setCanScheduleExactAlarms(true)
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         assertTrue(MeditationTimerService.scheduleClosingAlarm(app, cue.elapsedDeadline))
         val pending = requireNotNull(PendingIntent.getBroadcast(app, MeditationTimerService.END,
             Intent(app, TimerCueReceiver::class.java).setAction(MeditationTimerService.END_ALARM),

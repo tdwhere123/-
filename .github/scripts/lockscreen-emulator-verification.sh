@@ -6,6 +6,11 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 if [[ "$1" == "thirty-minute" ]]; then
   adb shell dumpsys battery unplug
+  # Stock Android may keep the device out of deep idle when it sees an alarm within 30 min.
+  # Change only this admission threshold on the disposable emulator, not the alarm deadline.
+  adb shell settings put global device_idle_constants min_time_to_alarm=60000
+  sleep 2
+  adb shell dumpsys deviceidle | grep -F min_time_to_alarm
   TIMEOUT=1950
   TEST='com.example.LockscreenSitProbe#scheduledEndRingsOnceWhileLockedAfterServiceStops'
   SIT_MINUTES=30

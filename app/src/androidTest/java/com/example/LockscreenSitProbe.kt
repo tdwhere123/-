@@ -172,8 +172,8 @@ class LockscreenSitProbe {
                 SystemClock.sleep(1500)
                 assertEquals("system must still own the final alarm after onDestroy", deadline, awaitAlarm(expected = true))
                 if (minutes == 30) {
-                    shell("dumpsys deviceidle force-idle")
-                    assertEquals("enter deep idle before the closing deadline", "IDLE",
+                    val attempt = shell("dumpsys deviceidle force-idle deep").trim()
+                    assertEquals("enter deep idle before the closing deadline: $attempt", "IDLE",
                         shell("dumpsys deviceidle get deep").trim())
                 }
                 var playingBefore = false
