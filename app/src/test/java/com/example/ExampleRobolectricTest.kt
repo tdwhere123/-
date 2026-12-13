@@ -2,12 +2,16 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.ZenAudioSynthesizer
@@ -65,7 +69,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `offline Buddhist calendar computes selective 2-char holy labels, Ten Zhai, and lookahead banner`() {
+    fun `offline Buddhist calendar computes selective 2-char holy labels, Ten Zhai, and date-free lookahead`() {
         val laba = BuddhistCalendarHelper.getDayInfo(2026, Calendar.JANUARY, 26)
         assertEquals(2570, laba.buddhistEraYear)
         assertEquals("成道", laba.selectiveCellLabel)
@@ -74,8 +78,9 @@ class ExampleRobolectricTest {
         val ordinary = BuddhistCalendarHelper.getDayInfo(2026, Calendar.JANUARY, 20)
         assertNull(ordinary.selectiveCellLabel)
 
-        val banner = BuddhistCalendarHelper.getTodayObservanceBanner(2026, Calendar.JANUARY, 26)
-        assertTrue(banner.contains("佛历 2570 年"))
+        assertTrue(laba.fullSummary.contains("佛历 2570 年"))
+        assertNull(BuddhistCalendarHelper.getNextObservanceHint(2026, Calendar.JANUARY, 26))
+        assertEquals("6日后成道日", BuddhistCalendarHelper.getNextObservanceHint(2026, Calendar.JANUARY, 20))
     }
 
     @Test
@@ -136,10 +141,18 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("nav_tab_journal").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("stat_total_minutes_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("today_observance_banner").assertIsDisplayed()
+        val todayTag = "calendar_day_${Calendar.getInstance().get(Calendar.DAY_OF_MONTH)}"
+        val todayCell = composeTestRule.onNodeWithTag(todayTag)
+        val journal = composeTestRule.onNodeWithTag("journal_history")
         composeTestRule.onNodeWithTag("monthly_calendar_card").assertIsDisplayed()
         composeTestRule.onNodeWithText("选择日期", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("selected_day_buddhist_info").assertIsDisplayed()
+        todayCell.assertIsSelected()
+        composeTestRule.onNodeWithTag("calendar_prev_month").performClick()
+        composeTestRule.onNodeWithTag("calendar_today_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        journal.performScrollToIndex(0)
+        todayCell.assertIsSelected()
 
         // Write a reflection note directly into the selected calendar date
         composeTestRule.onNodeWithTag("add_calendar_note_button").performClick()
@@ -149,6 +162,14 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("save_calendar_note_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("呼吸绵密，妄念自歇。").assertIsDisplayed()
+        journal.performScrollToNode(hasTestTag("journal_stats_summary"))
+        composeTestRule.onNodeWithTag("journal_stats_summary").assertIsDisplayed()
+        journal.performScrollToIndex(0)
+        composeTestRule.onNode(
+            hasTestTag("calendar_record_mark") and hasAnyAncestor(hasTestTag(todayTag)),
+            useUnmergedTree = true
+        ).assertIsDisplayed()
+        todayCell.assertIsSelected()
 
         composeTestRule.onNodeWithTag("open_preferences_button").performClick()
         composeTestRule.waitForIdle()

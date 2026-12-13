@@ -72,12 +72,6 @@
     <string name="action_skip_record">暂不记录</string>
 
     <!-- Records, Monthly Buddhist Calendar & Journal -->
-    <string name="stat_total_minutes">累计静坐</string>
-    <string name="stat_total_sessions">圆满座次</string>
-    <string name="stat_current_streak">连续修习</string>
-    <string name="unit_minutes">分钟</string>
-    <string name="unit_sessions">座</string>
-    <string name="unit_days">天</string>
     <string name="calendar_prev_month_cd">上个月</string>
     <string name="calendar_next_month_cd">下个月</string>
     <string name="calendar_today">今</string>

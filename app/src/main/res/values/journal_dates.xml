@@ -3,6 +3,13 @@
     <string name="journal_date_records">%1$d年%2$d月%3$d日，%4$d条记录</string>
     <string name="journal_previous_record">上个记录日</string>
     <string name="journal_next_record">下个记录日</string>
-    <string name="journal_today_banner">今天 · %1$s</string>
+    <string name="journal_month_title">%1$d 年 %2$d 月</string>
+    <string name="journal_day_title">%1$d 月 %2$d 日</string>
+    <string name="journal_dated_title">%1$d 年 %2$d 月 %3$d 日</string>
+    <string name="journal_today_title">今天 · %1$d 月 %2$d 日</string>
+    <string name="journal_today_observance">%1$s · %2$s</string>
+    <string name="journal_date_is_today">今天，%1$s</string>
+    <string name="journal_record_mark_legend">有记录</string>
+    <string name="journal_practice_totals">累计 %1$d 分钟 · %2$d 座 · 连续 %3$d 天</string>
     <string name="journal_back_to_today">今天</string>
 </resources>
