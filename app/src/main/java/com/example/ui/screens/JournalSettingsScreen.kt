@@ -30,7 +30,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -60,6 +62,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.data.BuddhistCalendarHelper
 import com.example.data.JournalStats
@@ -82,6 +87,8 @@ import com.example.ui.theme.ZenRadius
 import com.example.ui.theme.ZenSerifFamily
 import com.example.ui.theme.ZenSpacing
 import com.example.ui.theme.ZenTheme
+import com.example.updates.UpdateStatus
+import com.example.updates.UpdateViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -112,6 +119,9 @@ fun JournalSettingsScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler { onNavigateBackToHall() }
+
+    val updates: UpdateViewModel = viewModel()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { updates.onResume() }
 
     val palette = ZenTheme.palette
     val prefs = uiState.preferences
@@ -187,6 +197,9 @@ fun JournalSettingsScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     EditorialMetricsStrip(stats = uiState.stats)
+                    if (!showPreferencesSheet && updates.automatic) {
+                        (updates.status as? UpdateStatus.Available)?.let { UpdateNotice(it.release) }
+                    }
 
                     if (prefs.showBuddhistCalendar) {
                         Row(
@@ -477,6 +490,7 @@ fun JournalSettingsScreen(
             tonalElevation = 0.dp
         ) {
             PreferencesSheetContent(
+                updates = updates,
                 themeMode = prefs.themeMode,
                 showBuddhistCalendar = prefs.showBuddhistCalendar,
                 showBreathingGuide = prefs.showBreathingGuide,
@@ -1042,6 +1056,7 @@ private fun SessionHistoryRow(
 
 @Composable
 private fun PreferencesSheetContent(
+    updates: UpdateViewModel,
     themeMode: ThemeMode,
     showBuddhistCalendar: Boolean,
     showBreathingGuide: Boolean,
@@ -1060,6 +1075,7 @@ private fun PreferencesSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = ZenSpacing.pageHorizontal)
             .padding(bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -1148,6 +1164,8 @@ private fun PreferencesSheetContent(
                 modifier = Modifier.testTag("settings_ambient_volume_slider")
             )
         }
+
+        UpdatePreferences(updates)
     }
 }
 
@@ -1228,7 +1246,7 @@ private fun ThemeSwatchRow(
 }
 
 @Composable
-private fun PreferenceSwitchItem(
+internal fun PreferenceSwitchItem(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
