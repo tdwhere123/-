@@ -1,6 +1,14 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -54,12 +62,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.R
 import com.example.data.BuddhistCalendarHelper
 import com.example.data.JournalStats
@@ -1041,6 +1052,61 @@ private fun SessionHistoryRow(
 }
 
 @Composable
+private fun TimerNotificationPreference() {
+    val context = LocalContext.current
+    val palette = ZenTheme.palette
+    val manager = remember(context) { context.getSystemService(NotificationManager::class.java) }
+    val choices = remember(context) { context.getSharedPreferences("timer_permissions", Context.MODE_PRIVATE) }
+    var enabled by remember(manager) { mutableStateOf(manager.areNotificationsEnabled()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { enabled = manager.areNotificationsEnabled() }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        enabled = manager.areNotificationsEnabled()
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.setting_timer_notification),
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.text
+            )
+            Text(
+                stringResource(R.string.setting_timer_notification_explanation),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted
+            )
+        }
+        ZenSoftButton(
+            onClick = {
+                if (Build.VERSION.SDK_INT >= 33 && !enabled &&
+                    !choices.getBoolean("asked_notifications", false)
+                ) {
+                    choices.edit().putBoolean("asked_notifications", true).apply()
+                    request.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else if (Build.VERSION.SDK_INT >= 26) {
+                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                } else {
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(android.net.Uri.fromParts("package", context.packageName, null)))
+                }
+            },
+            modifier = Modifier.testTag("setting_timer_notification_button")
+        ) {
+            Text(
+                stringResource(if (enabled) R.string.setting_timer_notification_manage
+                    else R.string.setting_timer_notification_enable),
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.text
+            )
+        }
+    }
+}
+
+@Composable
 private fun PreferencesSheetContent(
     themeMode: ThemeMode,
     showBuddhistCalendar: Boolean,
@@ -1102,6 +1168,8 @@ private fun PreferencesSheetContent(
             onCheckedChange = onToggleKeepScreenOn,
             switchTag = "setting_screen_on_switch"
         )
+
+        TimerNotificationPreference()
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(

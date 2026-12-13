@@ -99,4 +99,8 @@
     <string name="timer_service_open">点按返回静坐页面</string>
     <string name="timer_exact_alarm_settings">省电时提示可能延迟 · 允许精确闹钟</string>
     <string name="timer_exact_alarm_unavailable">系统未允许精确闹钟，省电时提示可能延迟。</string>
+    <string name="setting_timer_notification">锁屏计时通知</string>
+    <string name="setting_timer_notification_explanation">显示静坐状态；关闭通知不影响计时和铃声。</string>
+    <string name="setting_timer_notification_manage">管理</string>
+    <string name="setting_timer_notification_enable">开启</string>
 </resources>

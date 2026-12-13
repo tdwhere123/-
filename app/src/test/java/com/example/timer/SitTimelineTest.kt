@@ -55,6 +55,17 @@ class SitTimelineTest {
         assertNull(sit.nextMidCue(66_001))
     }
 
+    @Test fun automaticCompletionKeepsThePreviousDateWhenWakingAfterMidnight() {
+        val afterMidnight = 1_767_225_720_000L // 2026-01-01T00:02:00Z
+        val beforeMidnight = 1_767_225_540_000L // 2025-12-31T23:59:00Z
+        assertEquals(beforeMidnight, completedWallMillis(afterMidnight, 200_000L, 20_000L))
+    }
+
+    @Test fun earlyFinishUsesTheCurrentWallTime() {
+        assertEquals(2_000L, completedWallMillis(2_000L, 300L, null))
+        assertEquals(2_000L, completedWallMillis(2_000L, 300L, 500L))
+    }
+
     @Test fun silentStopwatchHasNoClockAlarmAfterOpening() {
         val sit = SitTimeline(1_000, 0, null, 0)
         assertEquals(Cue.OPEN, sit.advance(1_000))

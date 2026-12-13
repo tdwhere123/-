@@ -76,3 +76,7 @@ internal class SitTimeline(
         const val CUE_GRACE_MS = 5000L
     }
 }
+
+/** Keep an automatic sit on the calendar day it was due, not the day the user unlocked. */
+internal fun completedWallMillis(wallNow: Long, elapsedNow: Long, deadline: Long?): Long =
+    if (deadline == null) wallNow else wallNow - (elapsedNow - deadline).coerceAtLeast(0L)

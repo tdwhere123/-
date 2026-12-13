@@ -51,6 +51,7 @@ sealed interface SessionPhase {
 
     data class Completed(
         val actualDurationSeconds: Int,
+        val completedAtMillis: Long,
         val timerMode: TimerMode,
         val ambientTitle: String
     ) : SessionPhase
@@ -263,16 +264,14 @@ class ZenViewModel internal constructor(
     fun discardActiveSession() = timer.discard()
 
     fun saveCompletedSessionAndReset(note: String) {
-        val completed = timer.phase.value as? SessionPhase.Completed ?: return
-        viewModelScope.launch {
+        timer.saveCompleted { completed ->
             repository.recordSession(
                 durationSeconds = completed.actualDurationSeconds,
+                completedAtMillis = completed.completedAtMillis,
                 timerMode = completed.timerMode,
                 ambientName = completed.ambientTitle,
                 note = note
             )
-            timer.resetCompleted()
-            _snackbarMessage.value = "已存入修习日历"
         }
     }
 

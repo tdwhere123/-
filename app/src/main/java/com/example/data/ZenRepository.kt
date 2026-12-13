@@ -222,6 +222,7 @@ class ZenRepository(
 
     suspend fun recordSession(
         durationSeconds: Int,
+        completedAtMillis: Long,
         timerMode: TimerMode,
         ambientName: String,
         note: String
@@ -230,6 +231,7 @@ class ZenRepository(
         dao.insertSession(
             MeditationSessionEntity(
                 durationSeconds = durationSeconds,
+                completedAt = completedAtMillis,
                 timerMode = timerMode.name,
                 ambientName = ambientName,
                 note = note.trim()

@@ -1,11 +1,8 @@
 package com.example.ui
 
-import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -113,23 +110,8 @@ fun ZenApp(
     var currentDestination by rememberSaveable { mutableStateOf(ZenDestination.HALL) }
     var showPreferencesSheet by rememberSaveable { mutableStateOf(false) }
     var pendingImportCategory by rememberSaveable { mutableStateOf(AudioCategory.AMBIENT_GUIDED) }
-    var activeToast by remember { mutableStateOf<String?>(null) }
-
+    val activeToast = uiState.snackbarMessage
     val context = LocalContext.current
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { /* Optional: denial only hides the ongoing notification, not the timer or its bell. */ }
-    LaunchedEffect(uiState.isInActiveMeditation) {
-        if (uiState.isInActiveMeditation && Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            val preferences = context.getSharedPreferences("timer_permissions", Context.MODE_PRIVATE)
-            if (!preferences.getBoolean("asked_notifications", false)) {
-                preferences.edit().putBoolean("asked_notifications", true).apply()
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-    }
 
     val importSuccessMsg = stringResource(R.string.audio_import_success)
     val importErrorMsg = stringResource(R.string.audio_import_error)
@@ -147,15 +129,10 @@ fun ZenApp(
         }
     }
 
-    LaunchedEffect(uiState.snackbarMessage) {
-        val msg = uiState.snackbarMessage
-        if (msg != null) {
-            activeToast = msg
-            zenViewModel.clearSnackbar()
+    LaunchedEffect(activeToast) {
+        if (activeToast != null) {
             delay(2200L)
-            if (activeToast == msg) {
-                activeToast = null
-            }
+            zenViewModel.clearSnackbar()
         }
     }
 

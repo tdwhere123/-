@@ -7,8 +7,12 @@ import androidx.core.content.ContextCompat
 import com.example.audio.ZenSoundEngine
 import com.example.data.TimerMode
 import com.example.ui.SessionPhase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 internal data class SitConfig(
     val prepSeconds: Int,
@@ -38,6 +42,8 @@ internal class MeditationTimer private constructor(private val context: Context)
     val notice = mutableNotice.asStateFlow()
     private val mutableExactAlarmMissing = MutableStateFlow(false)
     val exactAlarmMissing = mutableExactAlarmMissing.asStateFlow()
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var savingCompleted = false
     private var config: SitConfig? = null
     private var clock: SitTimeline? = null
     private var service: MeditationTimerService? = null
@@ -91,9 +97,11 @@ internal class MeditationTimer private constructor(private val context: Context)
             return
         }
 
+        val endDeadline = timeline.endAt()
         when (timeline.advance(current)) {
             SitTimeline.Cue.END -> {
-                complete(requireNotNull(settings.targetSeconds), settings)
+                complete(requireNotNull(settings.targetSeconds), settings,
+                    completedWallMillis(System.currentTimeMillis(), current, endDeadline))
                 return
             }
             SitTimeline.Cue.OPEN -> sound.playBellStrike(settings.opening, bellVolume, timerCue = true)
@@ -142,7 +150,7 @@ internal class MeditationTimer private constructor(private val context: Context)
         val settings = config ?: return
         val timeline = clock ?: return
         val seconds = (timeline.elapsed(now()) / 1000).toInt()
-        if (seconds >= 5) complete(seconds, settings) else discard()
+        if (seconds >= 5) complete(seconds, settings, System.currentTimeMillis()) else discard()
     }
 
     fun discard() {
@@ -155,19 +163,40 @@ internal class MeditationTimer private constructor(private val context: Context)
         stopAfterMs = now() + 300L
     }
 
-    private fun complete(seconds: Int, settings: SitConfig) {
+    private fun complete(seconds: Int, settings: SitConfig, completedAtMillis: Long) {
         config = null
         clock = null
         hasStartedAmbient = false
         val bellDuration = sound.playBellStrike(settings.closing, bellVolume, timerCue = true)
         sound.fadeOutAndStopAmbient(2400L)
-        mutablePhase.value = SessionPhase.Completed(seconds.coerceAtLeast(1), settings.timerMode, settings.ambientTitle)
+        mutablePhase.value = SessionPhase.Completed(seconds.coerceAtLeast(1), completedAtMillis, settings.timerMode, settings.ambientTitle)
         stopAfterMs = now() + maxOf(2600L, bellDuration + 300L)
         service?.updateDeadlines(NextDeadlines(null, null), false, completed = true)
     }
 
+    fun saveCompleted(persist: suspend (SessionPhase.Completed) -> Unit) {
+        if (savingCompleted) return
+        val completed = mutablePhase.value as? SessionPhase.Completed ?: return
+        savingCompleted = true
+        // A double tap or Activity recreation still produces only one insert. A write
+        // error retains this same completed sit so the user can retry with the same date.
+        appScope.launch {
+            try {
+                persist(completed)
+                mutablePhase.value = SessionPhase.Idle
+                mutableNotice.value = "已存入修习日历"
+            } catch (_: Exception) {
+                mutableNotice.value = "未能存入修习日历，可以重试。"
+            } finally {
+                savingCompleted = false
+            }
+        }
+    }
+
     fun resetCompleted() {
-        if (mutablePhase.value is SessionPhase.Completed) mutablePhase.value = SessionPhase.Idle
+        if (!savingCompleted && mutablePhase.value is SessionPhase.Completed) {
+            mutablePhase.value = SessionPhase.Idle
+        }
     }
 
     fun setVolumes(bell: Float, ambient: Float) {
