@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -107,8 +108,15 @@ class JournalDateSelectionTest {
         }
         val duration = rule.onNodeWithTag("selected_day_practice_duration")
         duration.assertIsDisplayed().assertTextEquals("暂无计时记录")
+        rule.onNodeWithTag("share_practice_image").assertDoesNotExist()
         pick(2024, Calendar.FEBRUARY, 29)
         duration.assertIsDisplayed().assertTextEquals("47 分钟")
+        tap("share_practice_image")
+        rule.onNodeWithTag("practice_share_preview").assertIsDisplayed()
+        rule.onNodeWithContentDescription("禅修时长分享图：2024 年 2 月 29 日，47 分钟")
+            .assertIsDisplayed()
+        rule.onNodeWithTag("practice_share_cancel").performClick()
+        rule.onNodeWithTag("practice_share_preview").assertDoesNotExist()
         tap("calendar_day_28", index = 0)
         duration.assertIsDisplayed().assertTextEquals("暂无计时记录")
     }
