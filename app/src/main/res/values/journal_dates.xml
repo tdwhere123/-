@@ -14,4 +14,8 @@
     <string name="journal_back_to_today">今天</string>
     <string name="journal_selected_practice_label">%1$s · 禅修时长</string>
     <string name="journal_no_practice_duration">暂无计时记录</string>
+    <string name="journal_share_image">分享图片</string>
+    <string name="journal_share_preview">分享预览</string>
+    <string name="journal_share_description">禅修时长分享图：%1$s，%2$s</string>
+    <string name="journal_share_error">没能生成分享图片，请重试。</string>
 </resources>

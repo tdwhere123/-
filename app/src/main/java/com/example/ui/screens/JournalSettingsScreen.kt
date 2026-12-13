@@ -183,6 +183,12 @@ fun JournalSettingsScreen(
         if (it.isPureNote) 0 else it.durationSeconds
     }
 
+    var shareCard by remember { mutableStateOf<PracticeShareCard?>(null) }
+    val shareAppName = stringResource(R.string.app_name)
+    val selectedShareDate = stringResource(
+        R.string.journal_dated_title, selectedKey.year, selectedKey.monthZero + 1, selectedKey.day
+    )
+
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val detailsHeight = with(LocalDensity.current) { 288.dp.roundToPx() }
@@ -374,6 +380,27 @@ fun JournalSettingsScreen(
                         }
                     }
 
+                    if (selectedDayPracticeSeconds > 0) {
+                        ZenSoftButton(
+                            onClick = {
+                                shareCard = PracticeShareCard(
+                                    shareAppName,
+                                    selectedShareDate,
+                                    formatHumanReadableDuration(selectedDayPracticeSeconds)
+                                )
+                            },
+                            height = 48.dp,
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier.align(Alignment.End).testTag("share_practice_image")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.journal_share_image),
+                                color = palette.accent,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+
                     if (previousRecordDay != null || nextRecordDay != null) {
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             if (previousRecordDay != null) {
@@ -500,6 +527,8 @@ fun JournalSettingsScreen(
             }
         }
     }
+
+    shareCard?.let { PracticeSharePreview(it) { shareCard = null } }
 
     if (showPreferencesSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

@@ -2,15 +2,24 @@ package com.example.ui.screens
 
 import android.app.DatePickerDialog
 import android.content.DialogInterface
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import com.example.data.MeditationSessionEntity
 import com.example.data.TimerMode
@@ -43,6 +52,16 @@ class JournalDateSelectionTest {
         rule.waitForIdle()
     }
 
+    private fun assertSavedReflection(text: String) {
+        val row = SemanticsMatcher("saved journal entry") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("session_history_card_") == true
+        }
+        val note = hasText(text) and hasAnyAncestor(row)
+        // Returning from a date change does not guarantee that the entry is within the viewport.
+        rule.onNodeWithTag("journal_history").performScrollToNode(note)
+        rule.onNode(note).assertIsDisplayed()
+    }
+
     private fun pick(year: Int, month: Int, day: Int) {
         tap("calendar_choose_date")
         rule.runOnIdle {
@@ -63,16 +82,20 @@ class JournalDateSelectionTest {
         tap("add_calendar_note_button", index = 2)
         rule.onNodeWithTag("calendar_note_input").performScrollTo().performTextInput("闰日随笔")
         tap("save_calendar_note_button", index = 2)
-        rule.onNodeWithText("闰日随笔").assertIsDisplayed()
+        rule.waitUntil(timeoutMillis = 5_000) {
+            rule.onAllNodesWithTag("calendar_note_input").fetchSemanticsNodes().isEmpty()
+        }
+        assertSavedReflection("闰日随笔")
         tap("calendar_day_28")
+        rule.onNodeWithTag("journal_history").performScrollToNode(hasTestTag("selected_day_empty_card"))
         rule.onNodeWithTag("selected_day_empty_card").assertIsDisplayed()
         rule.onNodeWithText("闰日随笔").assertDoesNotExist()
         tap("next_record_day", index = 2)
-        rule.onNodeWithText("闰日随笔").assertIsDisplayed()
+        assertSavedReflection("闰日随笔")
         tap("calendar_today_button")
         tap("previous_record_day", index = 2)
         rule.onNodeWithTag("selected_day_title").assertTextEquals("2024 年 2 月 29 日")
-        rule.onNodeWithText("闰日随笔").assertIsDisplayed()
+        assertSavedReflection("闰日随笔")
     }
 
     @Test
@@ -107,8 +130,15 @@ class JournalDateSelectionTest {
         }
         val duration = rule.onNodeWithTag("selected_day_practice_duration")
         duration.assertIsDisplayed().assertTextEquals("暂无计时记录")
+        rule.onNodeWithTag("share_practice_image").assertDoesNotExist()
         pick(2024, Calendar.FEBRUARY, 29)
         duration.assertIsDisplayed().assertTextEquals("47 分钟")
+        tap("share_practice_image")
+        rule.onNodeWithTag("practice_share_preview").assertIsDisplayed()
+        rule.onNodeWithContentDescription("禅修时长分享图：2024 年 2 月 29 日，47 分钟")
+            .assertIsDisplayed()
+        rule.onNodeWithTag("practice_share_cancel").performClick()
+        rule.onNodeWithTag("practice_share_preview").assertDoesNotExist()
         tap("calendar_day_28", index = 0)
         duration.assertIsDisplayed().assertTextEquals("暂无计时记录")
     }
