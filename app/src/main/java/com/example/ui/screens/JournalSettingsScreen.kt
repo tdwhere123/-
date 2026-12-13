@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -30,12 +31,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -44,22 +47,31 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.R
 import com.example.data.BuddhistCalendarHelper
 import com.example.data.JournalStats
@@ -82,16 +94,14 @@ import com.example.ui.theme.ZenRadius
 import com.example.ui.theme.ZenSerifFamily
 import com.example.ui.theme.ZenSpacing
 import com.example.ui.theme.ZenTheme
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
+import java.util.GregorianCalendar
 import java.util.Locale
-
-private data class DayKey(
-    val year: Int,
-    val monthZero: Int,
-    val day: Int
-)
+import java.util.TimeZone
+import java.util.TreeSet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,36 +126,30 @@ fun JournalSettingsScreen(
     val palette = ZenTheme.palette
     val prefs = uiState.preferences
 
-    val todayCal = remember { Calendar.getInstance() }
-    val todayYear = todayCal.get(Calendar.YEAR)
-    val todayMonthZero = todayCal.get(Calendar.MONTH)
-    val todayDay = todayCal.get(Calendar.DAY_OF_MONTH)
-
-    var displayedYear by rememberSaveable { mutableIntStateOf(todayYear) }
-    var displayedMonthZero by rememberSaveable { mutableIntStateOf(todayMonthZero) }
-    var selectedYear by rememberSaveable { mutableIntStateOf(todayYear) }
-    var selectedMonthZero by rememberSaveable { mutableIntStateOf(todayMonthZero) }
-    var selectedDay by rememberSaveable { mutableIntStateOf(todayDay) }
-
+    var zone by remember { mutableStateOf(TimeZone.getDefault()) }
+    var todayKey by remember { mutableStateOf(DayKey.from(GregorianCalendar(zone))) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        zone = TimeZone.getDefault()
+        todayKey = DayKey.from(GregorianCalendar(zone))
+    }
+    var selectedKey by rememberSaveable { mutableStateOf(todayKey) }
+    var showPicker by rememberSaveable { mutableStateOf(false) }
     var isWritingDayNote by rememberSaveable { mutableStateOf(false) }
-    var dayNoteDraft by rememberSaveable { mutableStateOf("") }
+    var drafts by rememberSaveable { mutableStateOf<Map<DayKey, String>>(emptyMap()) }
+    val dayNoteDraft = drafts[selectedKey].orEmpty()
     var editingSessionId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingSessionDraft by rememberSaveable { mutableStateOf("") }
 
-    val sessionsByDay = remember(uiState.sessions) {
-        val grouped = HashMap<DayKey, MutableList<MeditationSessionEntity>>()
-        val cal = Calendar.getInstance()
-        uiState.sessions.forEach { session ->
+    val sessionsByDay = remember(uiState.sessions, zone) {
+        val cal = GregorianCalendar(zone)
+        uiState.sessions.groupBy { session ->
             cal.timeInMillis = session.completedAt
-            val key = DayKey(
-                year = cal.get(Calendar.YEAR),
-                monthZero = cal.get(Calendar.MONTH),
-                day = cal.get(Calendar.DAY_OF_MONTH)
-            )
-            grouped.getOrPut(key) { mutableListOf() }.add(session)
+            DayKey.from(cal)
         }
-        grouped
     }
+    val recordDays = remember(sessionsByDay) { TreeSet(sessionsByDay.keys) }
+    val previousRecordDay = recordDays.lower(selectedKey)
+    val nextRecordDay = recordDays.higher(selectedKey)
 
     val dailyMinutesByDay = remember(sessionsByDay) {
         sessionsByDay.mapValues { (_, list) ->
@@ -158,12 +162,50 @@ fun JournalSettingsScreen(
         sessionsByDay.filterValues { list -> list.any { it.note.isNotBlank() } }.keys
     }
 
-    val todayBannerText = remember(todayYear, todayMonthZero, todayDay) {
-        BuddhistCalendarHelper.getTodayObservanceBanner(todayYear, todayMonthZero, todayDay)
+    val todayBannerText = remember(todayKey, zone) {
+        BuddhistCalendarHelper.getTodayObservanceBanner(todayKey.year, todayKey.monthZero, todayKey.day)
+    }
+    val selectedDaySessions = sessionsByDay[selectedKey].orEmpty()
+
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val detailsHeight = with(LocalDensity.current) { 288.dp.roundToPx() }
+    fun selectDay(date: DayKey, reveal: Boolean = true) {
+        if (date != selectedKey) {
+            selectedKey = date
+            isWritingDayNote = false
+            editingSessionId = null
+            editingSessionDraft = ""
+        }
+        // Leave the month controls in place while paging. For a deliberate selection,
+        // reveal the details on short screens without hiding the whole calendar.
+        if (reveal) scope.launch {
+            withFrameNanos { }
+            val layout = listState.layoutInfo
+            val top = (layout.viewportEndOffset - detailsHeight).coerceAtLeast(0)
+            val header = layout.visibleItemsInfo.firstOrNull { it.key == "day-header" }
+            if (header == null || header.offset !in 0..top) {
+                listState.animateScrollToItem(index = 2, scrollOffset = -top)
+            }
+        }
     }
 
-    val selectedKey = DayKey(selectedYear, selectedMonthZero, selectedDay)
-    val selectedDaySessions = sessionsByDay[selectedKey].orEmpty()
+    if (showPicker) {
+        val context = LocalContext.current
+        DisposableEffect(context) {
+            val dialog = DatePickerDialog(
+                context,
+                { _, year, month, day -> selectDay(DayKey(year, month, day)) },
+                selectedKey.year, selectedKey.monthZero, selectedKey.day
+            )
+            dialog.setOnDismissListener { showPicker = false }
+            dialog.show()
+            onDispose {
+                dialog.setOnDismissListener(null)
+                dialog.dismiss()
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -172,7 +214,9 @@ fun JournalSettingsScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
+                .testTag("journal_history")
                 .fillMaxSize()
                 .widthIn(max = ZenSpacing.maxContentWidth),
             contentPadding = PaddingValues(
@@ -205,7 +249,8 @@ fun JournalSettingsScreen(
                                     .background(palette.accent.copy(alpha = 0.65f))
                             )
                             Text(
-                                text = todayBannerText,
+                                text = if (selectedKey == todayKey) todayBannerText else
+                                    stringResource(R.string.journal_today_banner, todayBannerText),
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontFamily = ZenSerifFamily,
                                     letterSpacing = 0.6.sp
@@ -221,48 +266,22 @@ fun JournalSettingsScreen(
             // 2. Refined Monthly Calendar with Ink-Wash Heatmap, Selective Holy Tags & Note Dots
             item {
                 BorderlessBuddhistCalendar(
-                    displayedYear = displayedYear,
-                    displayedMonthZero = displayedMonthZero,
-                    todayKey = DayKey(todayYear, todayMonthZero, todayDay),
+                    todayKey = todayKey,
                     selectedKey = selectedKey,
                     showBuddhistCalendar = prefs.showBuddhistCalendar,
                     dailyMinutesByDay = dailyMinutesByDay,
                     daysWithWrittenNote = daysWithWrittenNote,
-                    onPreviousMonth = {
-                        if (displayedMonthZero == 0) {
-                            displayedYear -= 1
-                            displayedMonthZero = 11
-                        } else {
-                            displayedMonthZero -= 1
-                        }
-                    },
-                    onNextMonth = {
-                        if (displayedMonthZero == 11) {
-                            displayedYear += 1
-                            displayedMonthZero = 0
-                        } else {
-                            displayedMonthZero += 1
-                        }
-                    },
-                    onJumpToToday = {
-                        displayedYear = todayYear
-                        displayedMonthZero = todayMonthZero
-                        selectedYear = todayYear
-                        selectedMonthZero = todayMonthZero
-                        selectedDay = todayDay
-                    },
-                    onSelectDay = { day ->
-                        selectedYear = displayedYear
-                        selectedMonthZero = displayedMonthZero
-                        selectedDay = day
-                        isWritingDayNote = false
-                        editingSessionId = null
-                    }
+                    recordCount = { sessionsByDay[it].orEmpty().size },
+                    onPickDate = { showPicker = true },
+                    onPreviousMonth = { selectDay(selectedKey.shiftMonth(-1), reveal = false) },
+                    onNextMonth = { selectDay(selectedKey.shiftMonth(1), reveal = false) },
+                    onJumpToToday = { selectDay(todayKey) },
+                    onSelectDay = { selectDay(it) }
                 )
             }
 
             // 3. Selected Date Header + Direct "+ 写随笔" Action into Calendar
-            item {
+            item(key = "day-header") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Box(
                         modifier = Modifier
@@ -289,17 +308,18 @@ fun JournalSettingsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.Bottom,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                Column(
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    val dateTitle = if (key.year == todayYear) {
+                                    val dateTitle = if (key.year == todayKey.year) {
                                         "${key.monthZero + 1} 月 ${key.day} 日"
                                     } else {
                                         "${key.year} 年 ${key.monthZero + 1} 月 ${key.day} 日"
                                     }
                                     Text(
                                         text = dateTitle,
+                                        modifier = Modifier.testTag("selected_day_title"),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = palette.text
                                     )
@@ -355,6 +375,18 @@ fun JournalSettingsScreen(
                         }
                     }
 
+                    if (previousRecordDay != null || nextRecordDay != null) {
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            if (previousRecordDay != null) {
+                                RecordDayLink(previous = true) { selectDay(previousRecordDay) }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (nextRecordDay != null) {
+                                RecordDayLink(previous = false) { selectDay(nextRecordDay) }
+                            }
+                        }
+                    }
+
                     // Inline Warm-Paper Calendar Note Composer
                     AnimatedVisibility(
                         visible = isWritingDayNote,
@@ -372,7 +404,7 @@ fun JournalSettingsScreen(
                         ) {
                             ZenSoftTextField(
                                 value = dayNoteDraft,
-                                onValueChange = { dayNoteDraft = it },
+                                onValueChange = { drafts = drafts + (selectedKey to it) },
                                 placeholder = stringResource(R.string.calendar_note_placeholder),
                                 singleLine = false,
                                 minLines = 3,
@@ -387,7 +419,7 @@ fun JournalSettingsScreen(
                                 ZenSoftButton(
                                     onClick = {
                                         isWritingDayNote = false
-                                        dayNoteDraft = ""
+                                        drafts = drafts - selectedKey
                                     },
                                     height = 34.dp,
                                     contentPadding = PaddingValues(horizontal = 14.dp)
@@ -401,14 +433,14 @@ fun JournalSettingsScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 ZenSoftButton(
                                     onClick = {
-                                        if (dayNoteDraft.isNotBlank()) {
+                                        if (isWritingDayNote && dayNoteDraft.isNotBlank()) {
                                             onAddCalendarReflection(
-                                                selectedYear,
-                                                selectedMonthZero,
-                                                selectedDay,
+                                                selectedKey.year,
+                                                selectedKey.monthZero,
+                                                selectedKey.day,
                                                 dayNoteDraft
                                             )
-                                            dayNoteDraft = ""
+                                            drafts = drafts - selectedKey
                                             isWritingDayNote = false
                                         }
                                     },
@@ -601,21 +633,47 @@ private fun MetricItem(
 }
 
 @Composable
+private fun RecordDayLink(previous: Boolean, onClick: () -> Unit) {
+    val tint = ZenTheme.palette.accent
+    Row(
+        modifier = Modifier
+            .testTag(if (previous) "previous_record_day" else "next_record_day")
+            .clip(ZenRadius.field)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (previous) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, Modifier.size(16.dp), tint)
+        }
+        Text(
+            text = stringResource(if (previous) R.string.journal_previous_record else R.string.journal_next_record),
+            style = MaterialTheme.typography.labelMedium,
+            color = tint
+        )
+        if (!previous) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp), tint)
+        }
+    }
+}
+
+@Composable
 private fun BorderlessBuddhistCalendar(
-    displayedYear: Int,
-    displayedMonthZero: Int,
     todayKey: DayKey,
     selectedKey: DayKey,
     showBuddhistCalendar: Boolean,
     dailyMinutesByDay: Map<DayKey, Int>,
     daysWithWrittenNote: Set<DayKey>,
+    recordCount: (DayKey) -> Int,
+    onPickDate: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onJumpToToday: () -> Unit,
-    onSelectDay: (Int) -> Unit
+    onSelectDay: (DayKey) -> Unit
 ) {
     val palette = ZenTheme.palette
-    val isCurrentMonth = displayedYear == todayKey.year && displayedMonthZero == todayKey.monthZero
+    val displayedYear = selectedKey.year
+    val displayedMonthZero = selectedKey.monthZero
     val weekHeaders = listOf("日", "一", "二", "三", "四", "五", "六")
     val monthSerial = displayedYear * 12 + displayedMonthZero
 
@@ -635,24 +693,33 @@ private fun BorderlessBuddhistCalendar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(ZenRadius.field)
+                    .clickable(onClickLabel = stringResource(R.string.journal_choose_date), onClick = onPickDate)
+                    .testTag("calendar_choose_date")
+                    .padding(vertical = 4.dp)
             ) {
-                Text(
-                    text = "${displayedYear} 年 ${displayedMonthZero + 1} 月",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = palette.text,
-                    modifier = Modifier.testTag("calendar_month_title")
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${displayedYear} 年 ${displayedMonthZero + 1} 月",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).testTag("calendar_month_title")
+                    )
+                    Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp), palette.textMuted)
+                }
                 if (showBuddhistCalendar) {
                     Text(
                         text = "${midMonthBuddhistInfo.ganZhiYear} · ${midMonthBuddhistInfo.lunarMonthLabel}",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textMuted,
-                        modifier = Modifier
-                            .padding(bottom = 1.dp)
-                            .testTag("calendar_buddhist_header")
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("calendar_buddhist_header")
                     )
                 }
             }
@@ -661,7 +728,7 @@ private fun BorderlessBuddhistCalendar(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (!isCurrentMonth) {
+                if (selectedKey != todayKey) {
                     ZenSoftButton(
                         onClick = onJumpToToday,
                         height = 28.dp,
@@ -669,7 +736,7 @@ private fun BorderlessBuddhistCalendar(
                         modifier = Modifier.testTag("calendar_today_button")
                     ) {
                         Text(
-                            text = stringResource(R.string.calendar_today),
+                            text = stringResource(R.string.journal_back_to_today),
                             style = MaterialTheme.typography.labelMedium,
                             color = palette.text
                         )
@@ -740,7 +807,7 @@ private fun BorderlessBuddhistCalendar(
             val moZero = serial % 12
 
             val (firstDayOffset, daysInMonth) = remember(yr, moZero) {
-                val cal = Calendar.getInstance().apply {
+                val cal = GregorianCalendar().apply {
                     clear()
                     set(yr, moZero, 1, 12, 0, 0)
                 }
@@ -795,15 +862,22 @@ private fun BorderlessBuddhistCalendar(
                                     Modifier
                                 }
 
+                                val dateDescription = stringResource(
+                                    R.string.journal_date_records, yr, moZero + 1, dayNumber, recordCount(cellKey)
+                                )
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(ZenRadius.field)
+                                        .semantics {
+                                            selected = isSelected
+                                            contentDescription = dateDescription
+                                        }
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
-                                            onClick = { onSelectDay(dayNumber) }
+                                            onClick = { onSelectDay(cellKey) }
                                         )
                                         .padding(vertical = 2.dp)
                                         .testTag("calendar_day_$dayNumber")

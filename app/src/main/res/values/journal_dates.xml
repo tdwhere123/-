@@ -1,0 +1,8 @@
+<resources>
+    <string name="journal_choose_date">选择日期</string>
+    <string name="journal_date_records">%1$d年%2$d月%3$d日，%4$d条记录</string>
+    <string name="journal_previous_record">上个记录日</string>
+    <string name="journal_next_record">下个记录日</string>
+    <string name="journal_today_banner">今天 · %1$s</string>
+    <string name="journal_back_to_today">今天</string>
+</resources>
