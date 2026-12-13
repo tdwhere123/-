@@ -1,8 +1,0 @@
-Mokugyo.wav by jonopodmore, Freesound #607215
-https://freesound.org/people/jonopodmore/sounds/607215/
-Creative Commons Zero 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
-
-A real Kōya-san wooden fish struck with its original cloth-covered beater.
-Android's wooden_fish_single.ogg and wooden_fish_three.ogg use the author's
-high-quality public preview, downmixed to mono, trimmed with a
-short fade, level-adjusted and encoded to Vorbis; three spaced strikes use the same recording.
