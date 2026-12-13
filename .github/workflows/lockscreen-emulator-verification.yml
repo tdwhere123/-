@@ -1,0 +1,49 @@
+name: Android lockscreen emulator verification (temporary)
+on:
+  push:
+    branches: ['verification/android-lockscreen-final']
+permissions:
+  contents: read
+jobs:
+  lockscreen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Build debug packages and install Android emulator
+        run: |
+          test -x "$JAVA_HOME_21_X64/bin/java"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          manager="$(find "$SDK/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$manager" --sdk_root="$SDK" --install "platforms;android-36.1" "build-tools;36.0.0"             "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Run with display off and relaunch UI
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+          manager="$(find "$SDK/cmdline-tools" -type f -path '*/bin/avdmanager' | sort -V | tail -1)"
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+          echo no | "$manager" create avd -n LockProbe -k "system-images;android-35;google_apis;x86_64"
+          emulator -avd LockProbe -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/zen-emulator.log 2>&1 &
+          timeout 150 adb wait-for-device
+          for i in {1..120}; do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 1
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 224
+          adb shell wm dismiss-keyguard
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w -r -e class com.example.LockscreenSitProbe             com.tdwhere.zentimer.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/zen-probe.txt
+          grep -F 'OK (2 tests)' /tmp/zen-probe.txt
+      - name: Capture probe evidence
+        if: always()
+        run: |
+          "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb" logcat -d -s ZenLockscreenProbe AndroidRuntime || true
+          tail -60 /tmp/zen-emulator.log || true
