@@ -92,4 +92,11 @@
     <string name="setting_buddhist_calendar">同步佛历与斋日</string>
     <string name="setting_breath_guide">静坐时显示呼吸气韵</string>
     <string name="setting_keep_screen_on">静坐期间屏幕常亮</string>
+    <string name="timer_service_channel">静坐计时</string>
+    <string name="timer_service_running">静坐计时中</string>
+    <string name="timer_service_paused">静坐计时已暂停</string>
+    <string name="timer_service_completed">静坐已结束</string>
+    <string name="timer_service_open">点按返回静坐页面</string>
+    <string name="timer_exact_alarm_settings">省电时提示可能延迟 · 允许精确闹钟</string>
+    <string name="timer_exact_alarm_unavailable">系统未允许精确闹钟，省电时提示可能延迟。</string>
 </resources>

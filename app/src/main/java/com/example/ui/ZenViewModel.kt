@@ -2,7 +2,6 @@ package com.example.ui
 
 import android.content.Context
 import android.net.Uri
-import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -19,9 +18,10 @@ import com.example.data.ZenDatabase
 import com.example.data.ZenPreferences
 import com.example.data.ZenPreferencesRepository
 import com.example.data.ZenRepository
+import com.example.timer.MeditationTimer
+import com.example.timer.SitConfig
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -81,33 +81,35 @@ data class ZenUiState(
         get() = phase is SessionPhase.Preparing || phase is SessionPhase.Running
 }
 
-class ZenViewModel(
+class ZenViewModel internal constructor(
     private val repository: ZenRepository,
     private val prefsRepo: ZenPreferencesRepository,
-    private val soundEngine: ZenSoundEngine
+    private val soundEngine: ZenSoundEngine,
+    private val timer: MeditationTimer
 ) : ViewModel() {
 
     private val _livePrefs = MutableStateFlow(ZenPreferences())
     private var prefsLoadedFromDisk = false
-    private val _phase = MutableStateFlow<SessionPhase>(SessionPhase.Idle)
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
+    val exactAlarmMissing = timer.exactAlarmMissing
 
-    private var timerJob: Job? = null
-    private var accumulatedElapsedMs: Long = 0L
-    private var activeSegmentStartRealtimeMs: Long = 0L
-    private var lastIntervalBellIndex: Int = 0
+    fun refreshAlarmPermission() = timer.refreshAlarmPermission()
+
+    private var startJob: Job? = null
+    private val builtInAudioReady = viewModelScope.launch { repository.initializeBuiltInBells() }
     private var pendingBellImportRole: BellRole = BellRole.START_SIT
 
     val uiState: StateFlow<ZenUiState> = combine(
         _livePrefs,
-        _phase,
+        timer.phase,
         repository.bellOptionsFlow,
         repository.ambientOptionsFlow,
         repository.sessionsFlow,
         repository.statsFlow,
         soundEngine.previewingSoundId,
-        _snackbarMessage
+        _snackbarMessage,
+        timer.notice
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         ZenUiState(
@@ -118,7 +120,7 @@ class ZenViewModel(
             sessions = values[4] as List<MeditationSessionEntity>,
             stats = values[5] as JournalStats,
             previewingSoundId = values[6] as String?,
-            snackbarMessage = values[7] as String?
+            snackbarMessage = values[7] as String? ?: values[8] as String?
         )
     }.stateIn(
         scope = viewModelScope,
@@ -127,9 +129,6 @@ class ZenViewModel(
     )
 
     init {
-        viewModelScope.launch {
-            repository.initializeBuiltInBells()
-        }
         viewModelScope.launch {
             repository.preferencesFlow.collect { diskPrefs ->
                 if (!prefsLoadedFromDisk) {
@@ -143,6 +142,7 @@ class ZenViewModel(
 
     fun clearSnackbar() {
         _snackbarMessage.value = null
+        timer.clearNotice()
     }
 
     fun setPendingBellImportRole(role: BellRole) {
@@ -222,6 +222,7 @@ class ZenViewModel(
         val clamped = volume.coerceIn(0f, 1f)
         _livePrefs.value = _livePrefs.value.copy(bellVolume = clamped)
         soundEngine.setVolumes(clamped, _livePrefs.value.ambientVolume)
+        timer.setVolumes(clamped, _livePrefs.value.ambientVolume)
         viewModelScope.launch { prefsRepo.setBellVolume(clamped) }
     }
 
@@ -229,174 +230,40 @@ class ZenViewModel(
         val clamped = volume.coerceIn(0f, 1f)
         _livePrefs.value = _livePrefs.value.copy(ambientVolume = clamped)
         soundEngine.setVolumes(_livePrefs.value.bellVolume, clamped)
+        timer.setVolumes(_livePrefs.value.bellVolume, clamped)
         viewModelScope.launch { prefsRepo.setAmbientVolume(clamped) }
     }
 
     fun startMeditation() {
-        soundEngine.stopPreview()
-        timerJob?.cancel()
-
-        val state = uiState.value
-        val prefs = state.preferences
-        val prepSec = prefs.prepSeconds
-
-        accumulatedElapsedMs = 0L
-        lastIntervalBellIndex = 0
-
-        timerJob = viewModelScope.launch {
-            if (prepSec > 0) {
-                val prepStartMs = SystemClock.elapsedRealtime()
-                val prepTotalMs = prepSec * 1000L
-                while (true) {
-                    val elapsedPrepMs = SystemClock.elapsedRealtime() - prepStartMs
-                    val remMs = (prepTotalMs - elapsedPrepMs).coerceAtLeast(0L)
-                    val remSec = ((remMs + 999L) / 1000L).toInt()
-                    _phase.value = SessionPhase.Preparing(
-                        remainingSeconds = remSec,
-                        totalSeconds = prepSec,
-                        startRealtimeMs = prepStartMs
-                    )
-                    if (remMs <= 0L) break
-                    delay(80L)
-                }
-            }
-            beginMainMeditationSegment()
+        if (startJob?.isActive == true || timer.phase.value != SessionPhase.Idle) return
+        startJob = viewModelScope.launch {
+            builtInAudioReady.join()
+            val state = uiState.value
+            val prefs = state.preferences
+            soundEngine.stopPreview()
+            timer.start(SitConfig(
+                prepSeconds = prefs.prepSeconds,
+                targetSeconds = if (prefs.timerMode == TimerMode.COUNTDOWN) prefs.targetMinutes * 60 else null,
+                intervalSeconds = prefs.intervalMinutes * 60,
+                timerMode = prefs.timerMode,
+                opening = state.selectedStartBell?.filePath.takeUnless { prefs.startBellSoundId == BuiltInSounds.ID_MUTE },
+                interval = repository.getIntervalChimePath().takeUnless { prefs.endBellSoundId == BuiltInSounds.ID_MUTE },
+                closing = state.selectedEndBell?.filePath.takeUnless { prefs.endBellSoundId == BuiltInSounds.ID_MUTE },
+                ambient = state.selectedAmbient?.filePath,
+                ambientTitle = state.selectedAmbient?.title ?: "无声",
+                loop = prefs.loopAmbient,
+                bellVolume = prefs.bellVolume,
+                ambientVolume = prefs.ambientVolume
+            ))
         }
     }
 
-    private suspend fun beginMainMeditationSegment() {
-        val state = uiState.value
-        val prefs = state.preferences
-        // 開座止靜：默认敲响木鱼三声 (笃 · 笃 · 笃)
-        val startBellPath = state.selectedStartBell?.filePath
-        val ambientPath = state.selectedAmbient?.filePath
-
-        if (prefs.startBellSoundId != BuiltInSounds.ID_MUTE) {
-            soundEngine.playBellStrike(startBellPath, prefs.bellVolume)
-        }
-        if (prefs.ambientSoundId != BuiltInSounds.ID_MUTE && ambientPath != null) {
-            soundEngine.startAmbient(ambientPath, loop = prefs.loopAmbient, volume = prefs.ambientVolume)
-        }
-
-        activeSegmentStartRealtimeMs = SystemClock.elapsedRealtime()
-        runActiveTimerLoop()
-    }
-
-    private suspend fun runActiveTimerLoop() {
-        val prefs = uiState.value.preferences
-        val targetSec = if (prefs.timerMode == TimerMode.COUNTDOWN) prefs.targetMinutes * 60 else null
-        val intervalSec = if (prefs.intervalMinutes > 0) prefs.intervalMinutes * 60 else 0
-
-        while (true) {
-            val totalElapsedMs = accumulatedElapsedMs +
-                (SystemClock.elapsedRealtime() - activeSegmentStartRealtimeMs).coerceAtLeast(0L)
-            val elapsedSec = (totalElapsedMs / 1000L).toInt()
-            val remainingSec = targetSec?.let { (it - elapsedSec).coerceAtLeast(0) }
-
-            _phase.value = SessionPhase.Running(
-                elapsedSeconds = elapsedSec,
-                remainingSeconds = remainingSec,
-                targetSeconds = targetSec,
-                isPaused = false,
-                accumulatedMsBeforeSegment = accumulatedElapsedMs,
-                segmentStartRealtimeMs = activeSegmentStartRealtimeMs
-            )
-
-            if (intervalSec > 0 && elapsedSec >= intervalSec) {
-                val currentIntervalIdx = elapsedSec / intervalSec
-                if (currentIntervalIdx > lastIntervalBellIndex) {
-                    lastIntervalBellIndex = currentIntervalIdx
-                    val farEnoughFromEnd = remainingSec == null || remainingSec >= 8
-                    if (farEnoughFromEnd && uiState.value.preferences.endBellSoundId != BuiltInSounds.ID_MUTE) {
-                        val intervalPath = repository.getIntervalChimePath()
-                            ?: uiState.value.selectedEndBell?.filePath
-                        soundEngine.playBellStrike(
-                            intervalPath,
-                            (uiState.value.preferences.bellVolume * 0.75f).coerceIn(0f, 1f)
-                        )
-                    }
-                }
-            }
-
-            if (targetSec != null && totalElapsedMs >= targetSec * 1000L) {
-                completeMeditation(actualSeconds = targetSec)
-                break
-            }
-            delay(100L)
-        }
-    }
-
-    fun togglePauseResume() {
-        val currentPhase = _phase.value as? SessionPhase.Running ?: return
-        if (!currentPhase.isPaused) {
-            timerJob?.cancel()
-            accumulatedElapsedMs += (SystemClock.elapsedRealtime() - activeSegmentStartRealtimeMs).coerceAtLeast(0L)
-            soundEngine.pauseAmbient()
-            _phase.value = currentPhase.copy(
-                isPaused = true,
-                accumulatedMsBeforeSegment = accumulatedElapsedMs
-            )
-        } else {
-            activeSegmentStartRealtimeMs = SystemClock.elapsedRealtime()
-            soundEngine.resumeAmbient()
-            timerJob = viewModelScope.launch { runActiveTimerLoop() }
-        }
-    }
-
-    fun finishEarly() {
-        val currentPhase = _phase.value
-        timerJob?.cancel()
-        when (currentPhase) {
-            is SessionPhase.Preparing -> {
-                soundEngine.stopAmbientImmediate()
-                _phase.value = SessionPhase.Idle
-            }
-            is SessionPhase.Running -> {
-                val totalMs = if (currentPhase.isPaused) {
-                    accumulatedElapsedMs
-                } else {
-                    accumulatedElapsedMs + (SystemClock.elapsedRealtime() - activeSegmentStartRealtimeMs).coerceAtLeast(0L)
-                }
-                val actualSeconds = (totalMs / 1000L).toInt()
-                if (actualSeconds >= 5) {
-                    completeMeditation(actualSeconds)
-                } else {
-                    soundEngine.stopAmbientImmediate()
-                    _phase.value = SessionPhase.Idle
-                }
-            }
-            else -> {
-                soundEngine.stopAmbientImmediate()
-                _phase.value = SessionPhase.Idle
-            }
-        }
-    }
-
-    fun discardActiveSession() {
-        timerJob?.cancel()
-        soundEngine.stopAmbientImmediate()
-        _phase.value = SessionPhase.Idle
-    }
-
-    private fun completeMeditation(actualSeconds: Int) {
-        timerJob?.cancel()
-        val state = uiState.value
-        // 下座開靜：默认敲响清越引磬声 (叮——)
-        if (state.preferences.endBellSoundId != BuiltInSounds.ID_MUTE) {
-            soundEngine.playBellStrike(state.selectedEndBell?.filePath, state.preferences.bellVolume)
-        }
-        soundEngine.fadeOutAndStopAmbient(2400L)
-
-        val ambientTitle = state.selectedAmbient?.title ?: "无声"
-        _phase.value = SessionPhase.Completed(
-            actualDurationSeconds = actualSeconds.coerceAtLeast(1),
-            timerMode = state.preferences.timerMode,
-            ambientTitle = ambientTitle
-        )
-    }
+    fun togglePauseResume() = timer.togglePauseResume()
+    fun finishEarly() = timer.finishEarly()
+    fun discardActiveSession() = timer.discard()
 
     fun saveCompletedSessionAndReset(note: String) {
-        val completed = _phase.value as? SessionPhase.Completed ?: return
+        val completed = timer.phase.value as? SessionPhase.Completed ?: return
         viewModelScope.launch {
             repository.recordSession(
                 durationSeconds = completed.actualDurationSeconds,
@@ -404,13 +271,13 @@ class ZenViewModel(
                 ambientName = completed.ambientTitle,
                 note = note
             )
-            _phase.value = SessionPhase.Idle
+            timer.resetCompleted()
             _snackbarMessage.value = "已存入修习日历"
         }
     }
 
     fun dismissCompletedWithoutSaving() {
-        _phase.value = SessionPhase.Idle
+        timer.resetCompleted()
     }
 
     fun addCalendarReflection(year: Int, monthZero: Int, day: Int, note: String) {
@@ -503,7 +370,6 @@ class ZenViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        timerJob?.cancel()
         soundEngine.releaseAll()
     }
 
@@ -522,8 +388,8 @@ class ZenViewModel(
                         prefsRepo = prefsRepo,
                         synthesizer = synthesizer
                     )
-                    val soundEngine = ZenSoundEngine()
-                    return ZenViewModel(repository, prefsRepo, soundEngine) as T
+                    val soundEngine = ZenSoundEngine(appContext)
+                    return ZenViewModel(repository, prefsRepo, soundEngine, MeditationTimer.get(appContext)) as T
                 }
             }
     }

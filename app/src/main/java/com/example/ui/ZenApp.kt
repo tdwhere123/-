@@ -1,5 +1,12 @@
 package com.example.ui
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -59,6 +66,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
@@ -99,10 +108,28 @@ fun ZenApp(
     )
 ) {
     val uiState by zenViewModel.uiState.collectAsStateWithLifecycle()
+    val exactAlarmMissing by zenViewModel.exactAlarmMissing.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { zenViewModel.refreshAlarmPermission() }
     var currentDestination by rememberSaveable { mutableStateOf(ZenDestination.HALL) }
     var showPreferencesSheet by rememberSaveable { mutableStateOf(false) }
     var pendingImportCategory by rememberSaveable { mutableStateOf(AudioCategory.AMBIENT_GUIDED) }
     var activeToast by remember { mutableStateOf<String?>(null) }
+
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Optional: denial only hides the ongoing notification, not the timer or its bell. */ }
+    LaunchedEffect(uiState.isInActiveMeditation) {
+        if (uiState.isInActiveMeditation && Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            val preferences = context.getSharedPreferences("timer_permissions", Context.MODE_PRIVATE)
+            if (!preferences.getBoolean("asked_notifications", false)) {
+                preferences.edit().putBoolean("asked_notifications", true).apply()
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     val importSuccessMsg = stringResource(R.string.audio_import_success)
     val importErrorMsg = stringResource(R.string.audio_import_error)
@@ -238,6 +265,27 @@ fun ZenApp(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            if (uiState.isInActiveMeditation && exactAlarmMissing) {
+                androidx.compose.material3.Surface(
+                    modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                    tonalElevation = 3.dp
+                ) {
+                    if (Build.VERSION.SDK_INT in 31..32) {
+                        androidx.compose.material3.TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                    Uri.parse("package:${context.packageName}")))
+                            }
+                        }) { Text(stringResource(R.string.timer_exact_alarm_settings)) }
+                    } else {
+                        Text(stringResource(R.string.timer_exact_alarm_unavailable), Modifier.padding(12.dp))
                     }
                 }
             }
