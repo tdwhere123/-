@@ -165,6 +165,7 @@ fun JournalSettingsScreen(
         }
     }
     val recordDays = remember(sessionsByDay) { TreeSet(sessionsByDay.keys) }
+    val recordCountsByDay = remember(sessionsByDay) { sessionsByDay.mapValues { (_, sessions) -> sessions.size } }
     val previousRecordDay = recordDays.lower(selectedKey)
     val nextRecordDay = recordDays.higher(selectedKey)
 
@@ -280,7 +281,7 @@ fun JournalSettingsScreen(
                         todayKey = todayKey,
                         selectedKey = selectedKey,
                         showBuddhistCalendar = prefs.showBuddhistCalendar,
-                        recordCount = { sessionsByDay[it].orEmpty().size },
+                        recordCountsByDay = recordCountsByDay,
                         hasMonthRecords = recordDays.ceiling(selectedKey.copy(day = 1))?.let {
                             it.year == selectedKey.year && it.monthZero == selectedKey.monthZero
                         } == true,
@@ -567,7 +568,7 @@ private fun BorderlessBuddhistCalendar(
     todayKey: DayKey,
     selectedKey: DayKey,
     showBuddhistCalendar: Boolean,
-    recordCount: (DayKey) -> Int,
+    recordCountsByDay: Map<DayKey, Int>,
     hasMonthRecords: Boolean,
     onPickDate: () -> Unit,
     onPreviousMonth: () -> Unit,
@@ -735,7 +736,7 @@ private fun BorderlessBuddhistCalendar(
                                 val info = if (showBuddhistCalendar) dayInfos.getOrNull(dayNumber - 1) else null
                                 val selectiveLabel = info?.selectiveCellLabel
 
-                                val count = recordCount(cellKey)
+                                val count = recordCountsByDay[cellKey] ?: 0
                                 val dateLabel = stringResource(
                                     R.string.journal_date_records, yr, moZero + 1, dayNumber, count
                                 )
