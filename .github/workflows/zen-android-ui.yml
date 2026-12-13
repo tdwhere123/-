@@ -1,0 +1,96 @@
+name: ZenTimer Android visual verification (temporary)
+on:
+  push:
+    branches: ['verification/zen-android-ui-window-7bcafab']
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 2}
+      - name: Build debug packages
+        run: |
+          test "$(git rev-parse HEAD^)" = "7bcafabe13dfdc0ba070f7f0e39b22b71c83bad9"
+          git diff --name-only HEAD^ HEAD | tee /tmp/changed.txt
+          test "$(grep -cvE '^([.]github/workflows/zen-android-ui.yml|app/src/androidTest/java/com/example/VisualJourneyProbe.kt)$' /tmp/changed.txt)" = 0
+          test -x "$JAVA_HOME_21_X64/bin/java"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          manager="$(find "$SDK/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$manager" --sdk_root="$SDK" --install "platforms;android-36.1" "build-tools;36.0.0"
+          set -o pipefail
+          if ! ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee /tmp/zen-build.log; then
+            grep -Eq 'could not resolve plugin artifact|Could not resolve all files|Read timed out' /tmp/zen-build.log
+            sleep 10
+            ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+          fi
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+          test -r /dev/kvm -a -w /dev/kvm
+      - name: Prepare verified screen journeys
+        run: |
+          mkdir -p shots
+          git rev-parse HEAD^ > shots/subject.txt
+          git rev-parse HEAD > shots/probe.txt
+          cat > /tmp/screens.sh <<'SCRIPT'
+          set -eu
+          sleep 8
+          adb shell input keyevent 224
+          adb shell wm dismiss-keyguard
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell pm grant com.tdwhere.zentimer android.permission.POST_NOTIFICATIONS
+          adb shell settings put system screen_off_timeout 600000
+          fail=0
+          for variant in paper dark narrow; do
+            if [ "$variant" = narrow ]; then
+              adb shell wm size 960x2028
+              adb shell wm density 480
+              sleep 2
+            fi
+            adb shell wm size
+            adb shell wm density
+            timeout 130 adb shell am instrument -w -r -e variant "$variant" -e class com.example.VisualJourneyProbe com.tdwhere.zentimer.test/androidx.test.runner.AndroidJUnitRunner > "shots/$variant.txt" || fail=1
+            cat "shots/$variant.txt"
+            adb logcat -d -s ZenScreens
+            grep -F 'OK (3 tests)' "shots/$variant.txt" || fail=1
+            for scene in ready active records settings appearance previous sounds ready-window active-window records-window settings-window appearance-window previous-window sounds-window; do
+              file="$variant-$scene.png"
+              adb exec-out run-as com.tdwhere.zentimer cat "files/$file" > "/tmp/$file" || fail=1
+              if file "/tmp/$file" | grep -F 'PNG image'; then
+                mv "/tmp/$file" shots/
+              else
+                fail=1
+              fi
+            done
+          done
+          sha256sum shots/*.png | tee shots/images.sha256
+          exit "$fail"
+          SCRIPT
+      - name: Exercise installed Android app with synthetic history
+        uses: ReactiveCircus/android-emulator-runner@0a638108440efd5c7f980e6ba145dbcdd8f32009 # v2.37.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 240
+          disable-animations: true
+          script: bash /tmp/screens.sh
+      - name: Collect emulator screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: zen-android-ui-window-7bcafab
+          path: shots/
+          retention-days: 2
+          if-no-files-found: error
