@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.printToString
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.ZenAudioSynthesizer
 import com.example.data.BuddhistCalendarHelper
@@ -169,10 +171,18 @@ class ExampleRobolectricTest {
         journal.performScrollToIndex(0)
         // The duration stays pinned; scroll the calendar itself before checking a small date marker.
         todayCell.performScrollTo().assertIsDisplayed().assertIsSelected()
-        composeTestRule.onNode(
-            hasTestTag("calendar_record_mark") and hasAnyAncestor(hasTestTag(todayTag)),
-            useUnmergedTree = true
-        ).performScrollTo().assertIsDisplayed()
+        try {
+            composeTestRule.onNode(
+                hasTestTag("calendar_record_mark") and hasAnyAncestor(hasTestTag(todayTag)),
+                useUnmergedTree = true
+            ).performScrollTo().assertIsDisplayed()
+        } catch (failure: AssertionError) {
+            val daySubtree = composeTestRule.onNodeWithTag(todayTag, useUnmergedTree = true)
+                .printToString()
+            val allMarkers = composeTestRule.onAllNodesWithTag("calendar_record_mark", useUnmergedTree = true)
+                .fetchSemanticsNodes().map { it.boundsInRoot }
+            throw AssertionError("Calendar date after saving a note:\n$daySubtree\nAll marker bounds: $allMarkers", failure)
+        }
         composeTestRule.onNodeWithTag("selected_day_practice_duration")
             .assertIsDisplayed().assertTextEquals("暂无计时记录")
 
