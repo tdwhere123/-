@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsSelected
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -165,11 +167,14 @@ class ExampleRobolectricTest {
         journal.performScrollToNode(hasTestTag("journal_stats_summary"))
         composeTestRule.onNodeWithTag("journal_stats_summary").assertIsDisplayed()
         journal.performScrollToIndex(0)
+        // The duration stays pinned; scroll the calendar itself before checking a small date marker.
+        todayCell.performScrollTo().assertIsDisplayed().assertIsSelected()
         composeTestRule.onNode(
             hasTestTag("calendar_record_mark") and hasAnyAncestor(hasTestTag(todayTag)),
             useUnmergedTree = true
-        ).assertIsDisplayed()
-        todayCell.assertIsSelected()
+        ).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("selected_day_practice_duration")
+            .assertIsDisplayed().assertTextEquals("暂无计时记录")
 
         composeTestRule.onNodeWithTag("open_preferences_button").performClick()
         composeTestRule.waitForIdle()
