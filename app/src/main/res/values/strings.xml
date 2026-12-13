@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">一念禅修</string>
+    <string name="app_name">禅修计时</string>
 
     <!-- Two-Page Minimal Navigation -->
     <string name="nav_meditate">静坐</string>

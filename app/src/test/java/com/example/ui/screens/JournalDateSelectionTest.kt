@@ -12,7 +12,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import com.example.data.MeditationSessionEntity
+import com.example.data.TimerMode
 import com.example.ui.ZenApp
+import com.example.ui.ZenUiState
+import com.example.ui.theme.ZenMeditationTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,6 +73,44 @@ class JournalDateSelectionTest {
         tap("previous_record_day", index = 2)
         rule.onNodeWithTag("selected_day_title").assertTextEquals("2024 年 2 月 29 日")
         rule.onNodeWithText("闰日随笔").assertIsDisplayed()
+    }
+
+    @Test
+    fun `practice duration is visible up front and follows the selected date`() {
+        val feb29 = Calendar.getInstance().apply {
+            clear()
+            set(2024, Calendar.FEBRUARY, 29, 12, 0)
+        }.timeInMillis
+        val sessions = listOf(
+            MeditationSessionEntity(1, feb29, 20 * 60, TimerMode.COUNTDOWN.name, "无声"),
+            MeditationSessionEntity(2, feb29, 27 * 60, TimerMode.STOPWATCH.name, "无声"),
+            MeditationSessionEntity(3, feb29, 0, "NOTE", "", "随笔不计入时长")
+        )
+        rule.setContent {
+            ZenMeditationTheme {
+                JournalSettingsScreen(
+                    uiState = ZenUiState(sessions = sessions),
+                    showPreferencesSheet = false,
+                    onDismissPreferencesSheet = {},
+                    onNavigateBackToHall = {},
+                    onSelectThemeMode = {},
+                    onToggleBuddhistCalendar = {},
+                    onToggleBreathGuide = {},
+                    onToggleKeepScreenOn = {},
+                    onBellVolumeChange = {},
+                    onAmbientVolumeChange = {},
+                    onAddCalendarReflection = { _, _, _, _ -> },
+                    onUpdateSessionNote = { _, _ -> },
+                    onDeleteSession = {}
+                )
+            }
+        }
+        val duration = rule.onNodeWithTag("selected_day_practice_duration")
+        duration.assertIsDisplayed().assertTextEquals("暂无计时记录")
+        pick(2024, Calendar.FEBRUARY, 29)
+        duration.assertIsDisplayed().assertTextEquals("47 分钟")
+        tap("calendar_day_28", index = 0)
+        duration.assertIsDisplayed().assertTextEquals("暂无计时记录")
     }
 
     @Test

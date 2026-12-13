@@ -174,6 +174,9 @@ fun JournalSettingsScreen(
         ) else null
     }
     val selectedDaySessions = sessionsByDay[selectedKey].orEmpty()
+    val selectedDayPracticeSeconds = selectedDaySessions.sumOf {
+        if (it.isPureNote) 0 else it.durationSeconds
+    }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -215,18 +218,50 @@ fun JournalSettingsScreen(
         }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(palette.canvas),
-        contentAlignment = Alignment.TopCenter
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = ZenSpacing.maxContentWidth)
+                .fillMaxWidth()
+                .padding(horizontal = ZenSpacing.pageHorizontal)
+                .padding(top = 12.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.journal_selected_practice_label,
+                    journalDateTitle(selectedKey, todayKey)
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted
+            )
+            Text(
+                text = if (selectedDayPracticeSeconds > 0) {
+                    formatHumanReadableDuration(selectedDayPracticeSeconds)
+                } else {
+                    stringResource(R.string.journal_no_practice_duration)
+                },
+                style = if (selectedDayPracticeSeconds > 0) {
+                    MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)
+                } else {
+                    MaterialTheme.typography.titleMedium
+                },
+                color = palette.text,
+                modifier = Modifier.testTag("selected_day_practice_duration")
+            )
+        }
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .testTag("journal_history")
                 .widthIn(max = ZenSpacing.maxContentWidth)
-                .fillMaxSize(),
+                .fillMaxWidth()
+                .weight(1f),
             contentPadding = PaddingValues(
                 start = ZenSpacing.pageHorizontal,
                 end = ZenSpacing.pageHorizontal,
@@ -273,10 +308,6 @@ fun JournalSettingsScreen(
                                 key.year, key.monthZero, key.day
                             ) else null
                         }
-                        val daySecs = sessionsByDay[key].orEmpty()
-                            .filter { !it.isPureNote }
-                            .sumOf { it.durationSeconds }
-
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -287,34 +318,14 @@ fun JournalSettingsScreen(
                                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    val dateTitle = when {
-                                        key == todayKey -> stringResource(
-                                            R.string.journal_today_title, key.monthZero + 1, key.day
-                                        )
-                                        key.year == todayKey.year -> stringResource(
-                                            R.string.journal_day_title, key.monthZero + 1, key.day
-                                        )
-                                        else -> stringResource(
-                                            R.string.journal_dated_title, key.year, key.monthZero + 1, key.day
-                                        )
-                                    }
                                     Text(
-                                        text = dateTitle,
+                                        text = journalDateTitle(key, todayKey),
                                         modifier = Modifier.testTag("selected_day_title").semantics { heading() },
                                         style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                                         color = palette.text
                                     )
 
-                                    if (daySecs > 0) {
-                                        Text(
-                                            text = formatHumanReadableDuration(daySecs),
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                fontWeight = FontWeight.Medium
-                                            ),
-                                            color = palette.accent,
-                                            modifier = Modifier.padding(bottom = 1.dp)
-                                        )
-                                    }
+
                                 }
 
                                 ZenSoftButton(
@@ -813,6 +824,13 @@ private fun BorderlessBuddhistCalendar(
             }
         }
     }
+}
+
+@Composable
+private fun journalDateTitle(day: DayKey, today: DayKey): String = when {
+    day == today -> stringResource(R.string.journal_today_title, day.monthZero + 1, day.day)
+    day.year == today.year -> stringResource(R.string.journal_day_title, day.monthZero + 1, day.day)
+    else -> stringResource(R.string.journal_dated_title, day.year, day.monthZero + 1, day.day)
 }
 
 @Composable

@@ -9,7 +9,7 @@ struct ZenWidget: Widget {
         ActivityConfiguration(for: SitActivity.self) { context in
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("一念禅修 · " + (context.isStale ? "回到应用查看" : context.state.label))
+                    Text("禅修计时 · " + (context.isStale ? "回到应用查看" : context.state.label))
                         .font(.caption)
                     if !context.isStale { clock(context.state).font(.title2) }
                 }
