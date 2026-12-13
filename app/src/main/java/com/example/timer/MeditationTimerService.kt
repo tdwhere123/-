@@ -1,0 +1,199 @@
+package com.example.timer
+
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.content.pm.PackageManager
+import android.Manifest
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
+import com.example.R
+
+class MeditationTimerService : Service() {
+    private val timer by lazy { MeditationTimer.get(this) }
+    private val alarms by lazy { getSystemService(AlarmManager::class.java) }
+    private val notifications by lazy { getSystemService(NotificationManager::class.java) }
+    private val handler = Handler(Looper.getMainLooper())
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var scheduled: NextDeadlines? = null
+    private var previousTitle: Int? = null
+    private var receiverRegistered = false
+    private val tick = object : Runnable {
+        override fun run() {
+            timer.refresh()
+            handler.postDelayed(this, 200L)
+        }
+    }
+
+    private val timeChanged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // The terminal wake-up uses a system alarm clock; rebase it after wall-clock edits.
+            refreshAlarmPermission()
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (previousTitle == null) {
+            if (Build.VERSION.SDK_INT >= 26) {
+                notifications.createNotificationChannel(NotificationChannel(CHANNEL,
+                    getString(R.string.timer_service_channel), NotificationManager.IMPORTANCE_LOW))
+            }
+            val success = runCatching {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(R.string.timer_service_running),
+                    if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
+            }.isSuccess
+            if (!success) {
+                timer.stopUnavailable()
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            previousTitle = R.string.timer_service_running
+            val filter = IntentFilter(Intent.ACTION_TIME_CHANGED).apply {
+                if (Build.VERSION.SDK_INT >= 31) addAction(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)
+            }
+            ContextCompat.registerReceiver(this, timeChanged, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            receiverRegistered = true
+        }
+        if (!timer.attach(this)) {
+            stopSelf()
+        } else {
+            handler.removeCallbacks(tick)
+            handler.post(tick)
+        }
+        // A force-stop or reboot cancels the sit rather than resurrecting an outdated bell.
+        return START_NOT_STICKY
+    }
+
+    internal fun updateDeadlines(next: NextDeadlines, paused: Boolean, completed: Boolean = false) {
+        val title = when {
+            paused -> R.string.timer_service_paused
+            completed -> R.string.timer_service_completed
+            else -> R.string.timer_service_running
+        }
+        if (title != previousTitle) {
+            previousTitle = title
+            if (Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            ) {
+                notifications.notify(NOTIFICATION_ID, notification(title))
+            }
+        }
+        if (scheduled == next) return
+        val exact = canScheduleExact()
+        var alarmMissing = next.nearest() != null && !exact
+        // Shorten or release the held lock immediately on pause or cancellation. With no
+        // timed cue, a silent stopwatch just uses elapsedRealtime and needs no CPU wake lock.
+        holdUntil(next.nearest()?.let { (it - SystemClock.elapsedRealtime()).coerceAtLeast(0L) + 5000L })
+        if (scheduled?.intermediate != next.intermediate || scheduled == null) {
+            val wake = cueIntent(INTERMEDIATE)
+            alarms.cancel(wake)
+            next.intermediate?.let { elapsed ->
+                if (exact) {
+                    try {
+                        alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, elapsed, wake)
+                    } catch (_: SecurityException) {
+                        alarmMissing = true
+                    }
+                }
+            }
+        }
+        if (scheduled?.end != next.end || scheduled == null) {
+            val wake = cueIntent(END)
+            alarms.cancel(wake)
+            next.end?.let { elapsed ->
+                if (exact) {
+                    // Keep the final bell independent of the exact-while-idle quota for interval
+                    // cues. This is the user's explicit timer alarm and is visible in system UI.
+                    val wallTime = System.currentTimeMillis() +
+                        (elapsed - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                    try {
+                        alarms.setAlarmClock(AlarmManager.AlarmClockInfo(wallTime, appIntent()), wake)
+                    } catch (_: SecurityException) {
+                        alarmMissing = true
+                    }
+                }
+            }
+        }
+        scheduled = next
+        timer.reportExactAlarmUnavailable(alarmMissing)
+    }
+
+    internal fun refreshAlarmPermission() {
+        scheduled = null
+        timer.refresh()
+    }
+
+    private fun canScheduleExact() = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
+
+    @SuppressLint("WakelockTimeout") // bounded by the next deadline plus a short delivery margin
+    private fun holdUntil(timeout: Long?) {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+        if (timeout == null) return
+        val power = getSystemService(PowerManager::class.java)
+        wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "${packageName}:MeditationTimer").apply {
+            setReferenceCounted(false)
+            acquire(timeout)
+        }
+    }
+
+    private fun cueIntent(request: Int) = PendingIntent.getBroadcast(this, request,
+        Intent(this, TimerCueReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+    private fun appIntent() = PendingIntent.getActivity(this, 0,
+        Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE)
+
+    private fun notification(title: Int): Notification =
+        NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_timer_notification)
+            .setContentTitle(getString(title))
+            .setContentText(getString(R.string.timer_service_open))
+            .setContentIntent(appIntent())
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setSilent(true)
+            .setOngoing(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+
+    override fun onDestroy() {
+        handler.removeCallbacks(tick)
+        if (receiverRegistered) unregisterReceiver(timeChanged)
+        alarms.cancel(cueIntent(INTERMEDIATE))
+        alarms.cancel(cueIntent(END))
+        holdUntil(null)
+        timer.detach(this)
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val CHANNEL = "meditation_timer"
+        const val NOTIFICATION_ID = 17
+        const val INTERMEDIATE = 101
+        const val END = 102
+    }
+}
+
+/** An OS delivery and a scheduler tick race on the same main-thread timeline. */
+class TimerCueReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = MeditationTimer.get(context).refresh()
+}

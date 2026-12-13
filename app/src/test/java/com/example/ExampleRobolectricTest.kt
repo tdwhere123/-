@@ -14,6 +14,7 @@ import com.example.data.BuddhistCalendarHelper
 import com.example.data.BuiltInSounds
 import com.example.ui.ZenApp
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -41,7 +42,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `built-in ritual acoustics synthesize Wooden Fish Three Strikes and Yinqing without white noise`() = runBlocking {
+    fun `built-in wooden fish uses bundled recordings while Yinqing remains available`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val synthesizer = ZenAudioSynthesizer(context)
         synthesizer.ensureBuiltInSoundsReady()
@@ -55,6 +56,10 @@ class ExampleRobolectricTest {
         assertTrue(wf1Path != null && File(wf1Path).exists() && File(wf1Path).length() > 1000L)
         assertTrue(yinqingPath != null && File(yinqingPath).exists() && File(yinqingPath).length() > 1000L)
         assertTrue(bowlPath != null && File(bowlPath).exists() && File(bowlPath).length() > 1000L)
+        assertArrayEquals(context.resources.openRawResource(R.raw.wooden_fish_three).use { it.readBytes() },
+            File(requireNotNull(wf3Path)).readBytes())
+        assertArrayEquals(context.resources.openRawResource(R.raw.wooden_fish_single).use { it.readBytes() },
+            File(requireNotNull(wf1Path)).readBytes())
         assertNull(synthesizer.getBuiltInFilePath("builtin_bamboo_rain"))
     }
 
