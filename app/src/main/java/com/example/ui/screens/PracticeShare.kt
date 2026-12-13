@@ -7,6 +7,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.LinearGradient
+import android.graphics.Path
+import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
@@ -58,6 +61,21 @@ internal fun renderPracticeShareCard(card: PracticeShareCard): Bitmap =
         val ink = 0xFF29392F.toInt()
         val muted = 0xFF59625A.toInt()
         val serif = Typeface.create("serif", Typeface.NORMAL)
+        // A faint wash lets the paper read as a landscape without competing with the timer.
+        val hills = Path().apply {
+            moveTo(0f, 880f)
+            cubicTo(126f, 851f, 222f, 846f, 347f, 898f)
+            cubicTo(463f, 946f, 575f, 925f, 680f, 864f)
+            cubicTo(785f, 803f, 863f, 804f, 960f, 841f)
+            lineTo(960f, 1120f)
+            lineTo(0f, 1120f)
+            close()
+        }
+        paint.shader = LinearGradient(
+            0f, 830f, 0f, 1060f, 0x17859482, 0x00859482, Shader.TileMode.CLAMP
+        )
+        canvas.drawPath(hills, paint)
+        paint.shader = null
         paint.color = 0xFFCCD0C1.toInt()
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2f
