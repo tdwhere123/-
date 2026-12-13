@@ -57,11 +57,13 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -165,7 +167,9 @@ fun JournalSettingsScreen(
         }
     }
     val recordDays = remember(sessionsByDay) { TreeSet(sessionsByDay.keys) }
-    val recordCountsByDay = remember(sessionsByDay) { sessionsByDay.mapValues { (_, sessions) -> sessions.size } }
+    val recordCountsByDay = rememberUpdatedState(
+        remember(sessionsByDay) { sessionsByDay.mapValues { (_, sessions) -> sessions.size } }
+    )
     val previousRecordDay = recordDays.lower(selectedKey)
     val nextRecordDay = recordDays.higher(selectedKey)
 
@@ -568,7 +572,7 @@ private fun BorderlessBuddhistCalendar(
     todayKey: DayKey,
     selectedKey: DayKey,
     showBuddhistCalendar: Boolean,
-    recordCountsByDay: Map<DayKey, Int>,
+    recordCountsByDay: State<Map<DayKey, Int>>,
     hasMonthRecords: Boolean,
     onPickDate: () -> Unit,
     onPreviousMonth: () -> Unit,
@@ -697,6 +701,9 @@ private fun BorderlessBuddhistCalendar(
             },
             label = "calendar_month_slide"
         ) { serial ->
+            // The displayed month can stay the same while a record is saved or deleted.
+            // Read the current counts inside the animated grid rather than capturing a snapshot.
+            val recordCounts = recordCountsByDay.value
             val yr = serial / 12
             val moZero = serial % 12
 
@@ -736,7 +743,7 @@ private fun BorderlessBuddhistCalendar(
                                 val info = if (showBuddhistCalendar) dayInfos.getOrNull(dayNumber - 1) else null
                                 val selectiveLabel = info?.selectiveCellLabel
 
-                                val count = recordCountsByDay[cellKey] ?: 0
+                                val count = recordCounts[cellKey] ?: 0
                                 val dateLabel = stringResource(
                                     R.string.journal_date_records, yr, moZero + 1, dayNumber, count
                                 )
