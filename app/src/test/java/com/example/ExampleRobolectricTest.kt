@@ -3,10 +3,15 @@ package com.example
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -15,6 +20,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.printToString
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.ZenAudioSynthesizer
 import com.example.data.BuddhistCalendarHelper
@@ -156,23 +162,38 @@ class ExampleRobolectricTest {
         journal.performScrollToIndex(0)
         todayCell.assertIsSelected()
 
-        // Write a reflection note directly into the selected calendar date
-        composeTestRule.onNodeWithTag("add_calendar_note_button").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("calendar_note_input").performTextInput("呼吸绵密，妄念自歇。")
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("save_calendar_note_button").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("呼吸绵密，妄念自歇。").assertIsDisplayed()
+        // A text-field value can match hasText even if the note never made it into history.
+        val reflection = "呼吸绵密，妄念自歇。"
+        val savedRow = SemanticsMatcher("saved journal entry") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("session_history_card_") == true
+        }
+        val savedNote = hasText(reflection) and hasAnyAncestor(savedRow)
+        journal.performScrollToNode(hasTestTag("add_calendar_note_button"))
+        composeTestRule.onNodeWithTag("add_calendar_note_button").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("calendar_note_input").performScrollTo().performTextInput(reflection)
+        composeTestRule.onNodeWithTag("save_calendar_note_button").performScrollTo().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithTag("calendar_note_input").fetchSemanticsNodes().isEmpty()
+        }
+        journal.performScrollToNode(savedNote)
+        composeTestRule.onNode(savedNote).assertIsDisplayed()
         journal.performScrollToNode(hasTestTag("journal_stats_summary"))
         composeTestRule.onNodeWithTag("journal_stats_summary").assertIsDisplayed()
         journal.performScrollToIndex(0)
         // The duration stays pinned; scroll the calendar itself before checking a small date marker.
         todayCell.performScrollTo().assertIsDisplayed().assertIsSelected()
-        composeTestRule.onNode(
-            hasTestTag("calendar_record_mark") and hasAnyAncestor(hasTestTag(todayTag)),
-            useUnmergedTree = true
-        ).performScrollTo().assertIsDisplayed()
+        try {
+            composeTestRule.onNode(
+                hasTestTag("calendar_record_mark") and hasAnyAncestor(hasTestTag(todayTag)),
+                useUnmergedTree = true
+            ).performScrollTo().assertIsDisplayed()
+        } catch (failure: AssertionError) {
+            val daySubtree = composeTestRule.onNodeWithTag(todayTag, useUnmergedTree = true)
+                .printToString()
+            val allMarkers = composeTestRule.onAllNodesWithTag("calendar_record_mark", useUnmergedTree = true)
+                .fetchSemanticsNodes().map { it.boundsInRoot }
+            throw AssertionError("Calendar date after saving a note:\n$daySubtree\nAll marker bounds: $allMarkers", failure)
+        }
         composeTestRule.onNodeWithTag("selected_day_practice_duration")
             .assertIsDisplayed().assertTextEquals("暂无计时记录")
 
