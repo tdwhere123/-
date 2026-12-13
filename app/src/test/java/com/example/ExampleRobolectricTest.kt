@@ -3,7 +3,11 @@ package com.example
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -158,14 +162,21 @@ class ExampleRobolectricTest {
         journal.performScrollToIndex(0)
         todayCell.assertIsSelected()
 
-        // Write a reflection note directly into the selected calendar date
-        composeTestRule.onNodeWithTag("add_calendar_note_button").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("calendar_note_input").performTextInput("呼吸绵密，妄念自歇。")
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("save_calendar_note_button").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("呼吸绵密，妄念自歇。").assertIsDisplayed()
+        // A text-field value can match hasText even if the note never made it into history.
+        val reflection = "呼吸绵密，妄念自歇。"
+        val savedRow = SemanticsMatcher("saved journal entry") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("session_history_card_") == true
+        }
+        val savedNote = hasText(reflection) and hasAnyAncestor(savedRow)
+        journal.performScrollToNode(hasTestTag("add_calendar_note_button"))
+        composeTestRule.onNodeWithTag("add_calendar_note_button").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("calendar_note_input").performScrollTo().performTextInput(reflection)
+        composeTestRule.onNodeWithTag("save_calendar_note_button").performScrollTo().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithTag("calendar_note_input").fetchSemanticsNodes().isEmpty()
+        }
+        journal.performScrollToNode(savedNote)
+        composeTestRule.onNode(savedNote).assertIsDisplayed()
         journal.performScrollToNode(hasTestTag("journal_stats_summary"))
         composeTestRule.onNodeWithTag("journal_stats_summary").assertIsDisplayed()
         journal.performScrollToIndex(0)
