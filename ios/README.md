@@ -1,4 +1,4 @@
-# 一念禅修 · iPhone
+# 禅修计时 · iPhone
 
 Xcode 打开 `ZenTimer.xcodeproj`，选择共享 scheme **ZenTimer**。模拟器最低 iOS 17；实机安装在两个 target 选同一签名 Team，并使用团队有权签名的 App Bundle ID 和相同前缀的扩展 ID。项目配置中没有账号、证书或密钥。
 

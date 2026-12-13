@@ -1,5 +1,5 @@
 {
-  "name": "一念禅修",
+  "name": "禅修计时",
   "description": "极简温润的东方禅意计时器，支持导入自定义禅修引导音频与开结引磬声、缓冲调息、阶段报时、呼吸视觉引导与本地修习记录。",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

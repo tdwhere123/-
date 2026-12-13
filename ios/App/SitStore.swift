@@ -295,7 +295,7 @@ import UserNotifications
             if let previous = oldDates[key] ?? nil, abs(previous.timeIntervalSince(cue.at)) < 1 { continue }
             guard cue.at.timeIntervalSinceNow >= 0.25 else { continue }
             let content = UNMutableNotificationContent()
-            content.title = "一念禅修"
+            content.title = "禅修计时"
             switch cue.cue {
             case .opening: content.body = "调息结束，开始静坐"
             case .interval: content.body = "静坐阶段报时"

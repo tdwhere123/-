@@ -57,11 +57,13 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -165,6 +167,9 @@ fun JournalSettingsScreen(
         }
     }
     val recordDays = remember(sessionsByDay) { TreeSet(sessionsByDay.keys) }
+    val recordCountsByDay = rememberUpdatedState(
+        remember(sessionsByDay) { sessionsByDay.mapValues { (_, sessions) -> sessions.size } }
+    )
     val previousRecordDay = recordDays.lower(selectedKey)
     val nextRecordDay = recordDays.higher(selectedKey)
 
@@ -174,6 +179,9 @@ fun JournalSettingsScreen(
         ) else null
     }
     val selectedDaySessions = sessionsByDay[selectedKey].orEmpty()
+    val selectedDayPracticeSeconds = selectedDaySessions.sumOf {
+        if (it.isPureNote) 0 else it.durationSeconds
+    }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -215,18 +223,50 @@ fun JournalSettingsScreen(
         }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(palette.canvas),
-        contentAlignment = Alignment.TopCenter
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = ZenSpacing.maxContentWidth)
+                .fillMaxWidth()
+                .padding(horizontal = ZenSpacing.pageHorizontal)
+                .padding(top = 12.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.journal_selected_practice_label,
+                    journalDateTitle(selectedKey, todayKey)
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted
+            )
+            Text(
+                text = if (selectedDayPracticeSeconds > 0) {
+                    formatHumanReadableDuration(selectedDayPracticeSeconds)
+                } else {
+                    stringResource(R.string.journal_no_practice_duration)
+                },
+                style = if (selectedDayPracticeSeconds > 0) {
+                    MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)
+                } else {
+                    MaterialTheme.typography.titleMedium
+                },
+                color = palette.text,
+                modifier = Modifier.testTag("selected_day_practice_duration")
+            )
+        }
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .testTag("journal_history")
                 .widthIn(max = ZenSpacing.maxContentWidth)
-                .fillMaxSize(),
+                .fillMaxWidth()
+                .weight(1f),
             contentPadding = PaddingValues(
                 start = ZenSpacing.pageHorizontal,
                 end = ZenSpacing.pageHorizontal,
@@ -245,7 +285,7 @@ fun JournalSettingsScreen(
                         todayKey = todayKey,
                         selectedKey = selectedKey,
                         showBuddhistCalendar = prefs.showBuddhistCalendar,
-                        recordCount = { sessionsByDay[it].orEmpty().size },
+                        recordCountsByDay = recordCountsByDay,
                         hasMonthRecords = recordDays.ceiling(selectedKey.copy(day = 1))?.let {
                             it.year == selectedKey.year && it.monthZero == selectedKey.monthZero
                         } == true,
@@ -273,10 +313,6 @@ fun JournalSettingsScreen(
                                 key.year, key.monthZero, key.day
                             ) else null
                         }
-                        val daySecs = sessionsByDay[key].orEmpty()
-                            .filter { !it.isPureNote }
-                            .sumOf { it.durationSeconds }
-
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -287,34 +323,14 @@ fun JournalSettingsScreen(
                                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    val dateTitle = when {
-                                        key == todayKey -> stringResource(
-                                            R.string.journal_today_title, key.monthZero + 1, key.day
-                                        )
-                                        key.year == todayKey.year -> stringResource(
-                                            R.string.journal_day_title, key.monthZero + 1, key.day
-                                        )
-                                        else -> stringResource(
-                                            R.string.journal_dated_title, key.year, key.monthZero + 1, key.day
-                                        )
-                                    }
                                     Text(
-                                        text = dateTitle,
+                                        text = journalDateTitle(key, todayKey),
                                         modifier = Modifier.testTag("selected_day_title").semantics { heading() },
                                         style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                                         color = palette.text
                                     )
 
-                                    if (daySecs > 0) {
-                                        Text(
-                                            text = formatHumanReadableDuration(daySecs),
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                fontWeight = FontWeight.Medium
-                                            ),
-                                            color = palette.accent,
-                                            modifier = Modifier.padding(bottom = 1.dp)
-                                        )
-                                    }
+
                                 }
 
                                 ZenSoftButton(
@@ -556,7 +572,7 @@ private fun BorderlessBuddhistCalendar(
     todayKey: DayKey,
     selectedKey: DayKey,
     showBuddhistCalendar: Boolean,
-    recordCount: (DayKey) -> Int,
+    recordCountsByDay: State<Map<DayKey, Int>>,
     hasMonthRecords: Boolean,
     onPickDate: () -> Unit,
     onPreviousMonth: () -> Unit,
@@ -685,6 +701,9 @@ private fun BorderlessBuddhistCalendar(
             },
             label = "calendar_month_slide"
         ) { serial ->
+            // The displayed month can stay the same while a record is saved or deleted.
+            // Read the current counts inside the animated grid rather than capturing a snapshot.
+            val recordCounts = recordCountsByDay.value
             val yr = serial / 12
             val moZero = serial % 12
 
@@ -724,7 +743,7 @@ private fun BorderlessBuddhistCalendar(
                                 val info = if (showBuddhistCalendar) dayInfos.getOrNull(dayNumber - 1) else null
                                 val selectiveLabel = info?.selectiveCellLabel
 
-                                val count = recordCount(cellKey)
+                                val count = recordCounts[cellKey] ?: 0
                                 val dateLabel = stringResource(
                                     R.string.journal_date_records, yr, moZero + 1, dayNumber, count
                                 )
@@ -813,6 +832,13 @@ private fun BorderlessBuddhistCalendar(
             }
         }
     }
+}
+
+@Composable
+private fun journalDateTitle(day: DayKey, today: DayKey): String = when {
+    day == today -> stringResource(R.string.journal_today_title, day.monthZero + 1, day.day)
+    day.year == today.year -> stringResource(R.string.journal_day_title, day.monthZero + 1, day.day)
+    else -> stringResource(R.string.journal_dated_title, day.year, day.monthZero + 1, day.day)
 }
 
 @Composable

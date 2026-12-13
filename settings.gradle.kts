@@ -26,6 +26,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "一念禅修"
+rootProject.name = "禅修计时"
 
 include(":app")
