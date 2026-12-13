@@ -1,0 +1,75 @@
+name: Android lockscreen emulator verification (temporary)
+on:
+  push:
+    branches: ['verification/android-lockscreen-recovery']
+permissions:
+  contents: read
+jobs:
+  lockscreen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        journey: [short, thirty-minute]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Build debug packages
+        run: |
+          test -x "$JAVA_HOME_21_X64/bin/java"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          manager="$(find "$SDK/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$manager" --sdk_root="$SDK" --install "platforms;android-36.1" "build-tools;36.0.0"
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+          test -r /dev/kvm -a -w /dev/kvm
+      - name: Run installed app while display is off
+        uses: ReactiveCircus/android-emulator-runner@0a638108440efd5c7f980e6ba145dbcdd8f32009 # v2.37.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 240
+          disable-animations: true
+          script: |
+            adb shell input keyevent 224
+            adb shell wm dismiss-keyguard
+            adb install app/build/outputs/apk/debug/app-debug.apk
+            adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            if [[ "${{ matrix.journey }}" == "thirty-minute" ]]; then
+              adb shell dumpsys battery unplug
+              TIMEOUT=1950
+              TEST='com.example.LockscreenSitProbe#scheduledEndRingsOnceWhileLockedAfterServiceStops'
+              SIT_MINUTES=30
+              COUNT=1
+            else
+              TIMEOUT=340
+              TEST='com.example.LockscreenSitProbe'
+              SIT_MINUTES=1
+              COUNT=3
+            fi
+            timeout "$TIMEOUT" adb shell am instrument -w -r -e screenoff_target_minutes "$SIT_MINUTES" -e class "$TEST" com.tdwhere.zentimer.test/androidx.test.runner.AndroidJUnitRunner > /tmp/zen-probe.txt
+            cat /tmp/zen-probe.txt
+            timeout 10 adb logcat -d -s ZenLockscreenProbe AndroidRuntime > /tmp/zen-device-log.txt || true
+            cat /tmp/zen-device-log.txt
+            if [[ "$COUNT" == 1 ]]; then
+              grep -Eq '^OK \(1 tests?\)$' /tmp/zen-probe.txt
+            else
+              grep -Fx 'OK (3 tests)' /tmp/zen-probe.txt
+            fi
+            grep -F "service stopped, final cue remained and played once" /tmp/zen-device-log.txt
+      - name: Capture logs if present
+        if: always()
+        run: |
+          cat /tmp/zen-probe.txt /tmp/zen-device-log.txt 2>/dev/null || true
+          "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb" devices -l || true
