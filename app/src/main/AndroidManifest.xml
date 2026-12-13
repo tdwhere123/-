@@ -39,7 +39,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-started meditation countdown and hand bell cues while screen is locked" />
         </service>
-        <receiver android:name=".timer.TimerCueReceiver" android:exported="false" />
+        <receiver android:name=".timer.TimerCueReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".MainActivity"
             android:exported="true"

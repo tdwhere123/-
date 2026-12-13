@@ -1,7 +1,9 @@
 package com.example.timer
 
+import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.TimerMode
@@ -15,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
@@ -70,6 +73,47 @@ class ClosingCueRecoveryTest {
         assertNull(ClosingCueStore(app).active())
         assertTrue(closingIsTimely(1_800_000L, cue.elapsedDeadline))
         assertFalse(closingIsTimely(1_831_000L, cue.elapsedDeadline))
+    }
+
+    @Test
+    fun coldClockEditAndEarlyAlarmRearmSameDeadlineWithoutStartingService() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 5)
+        val store = ClosingCueStore(app)
+        val now = SystemClock.elapsedRealtime()
+        val cue = ClosingCue(now + 1_800_000L, 1800, TimerMode.COUNTDOWN, null, 0.85f, "无声")
+        store.replace(cue)
+        val alarms = app.getSystemService(AlarmManager::class.java)
+        shadowOf(alarms).setCanScheduleExactAlarms(true)
+        val receiver = TimerCueReceiver()
+        val wall = System.currentTimeMillis()
+
+        receiver.onReceive(app, Intent(Intent.ACTION_TIME_CHANGED))
+        assertEquals(wall + 1_800_000L, requireNotNull(alarms.nextAlarmClock).triggerTime)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(10))
+        receiver.onReceive(app, Intent(MeditationTimerService.END_ALARM))
+        assertEquals(wall + 1_800_000L, requireNotNull(alarms.nextAlarmClock).triggerTime)
+        assertEquals(cue, store.active())
+        assertNull(shadowOf(app as android.app.Application).nextStartedService)
+    }
+
+    @Test
+    fun clockEditWithCanceledOrOldBootRecordDoesNotScheduleAlarm() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 5)
+        val store = ClosingCueStore(app)
+        val cue = ClosingCue(SystemClock.elapsedRealtime() + 1_800_000L, 1800,
+            TimerMode.COUNTDOWN, null, 0.85f, "无声")
+        val alarms = app.getSystemService(AlarmManager::class.java)
+        shadowOf(alarms).setCanScheduleExactAlarms(true)
+        store.replace(cue)
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 6)
+        TimerCueReceiver().onReceive(app, Intent(Intent.ACTION_TIME_CHANGED))
+        assertNull(alarms.nextAlarmClock)
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 5)
+        store.clear()
+        TimerCueReceiver().onReceive(app, Intent(Intent.ACTION_TIME_CHANGED))
+        assertNull(alarms.nextAlarmClock)
     }
 
     private fun countdown() = SitConfig(
