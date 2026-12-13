@@ -38,6 +38,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** The renderer only accepts text meant for the exported image, never a session or journal entry. */
 internal data class PracticeShareCard(val appName: String, val date: String, val duration: String)
@@ -48,13 +51,13 @@ internal fun renderPracticeShareCard(card: PracticeShareCard): Bitmap =
         canvas.drawColor(0xFFF5F0E6.toInt())
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
-        fun text(value: String, baseline: Float, size: Float, color: Int, face: Typeface) {
+        fun text(value: String, baseline: Float, size: Float, color: Int, face: Typeface, width: Float = 698f) {
             paint.style = Paint.Style.FILL
             paint.color = color
             paint.typeface = face
             paint.textSize = size
             val longest = paint.measureText(value)
-            if (longest > 698f) paint.textSize = size * 698f / longest
+            if (longest > width) paint.textSize = size * width / longest
             canvas.drawText(value, 480f, baseline, paint)
         }
 
@@ -76,17 +79,49 @@ internal fun renderPracticeShareCard(card: PracticeShareCard): Bitmap =
         )
         canvas.drawPath(hills, paint)
         paint.shader = null
-        paint.color = 0xFFCCD0C1.toInt()
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 2f
-        canvas.drawCircle(480f, 570f, 256f, paint)
-        paint.style = Paint.Style.FILL
-        paint.color = 0xFF859482.toInt()
-        canvas.drawCircle(480f, 314f, 5f, paint)
+        drawInkCircle(canvas, paint)
         text(card.appName, 222f, 34f, ink, serif)
-        text(card.duration, 609f, 92f, ink, serif)
+        text(card.duration, 609f, 92f, ink, serif, width = 435f)
         text(card.date, 938f, 32f, muted, serif)
     }
+
+private fun drawInkCircle(canvas: Canvas, paint: Paint) {
+    val segments = 192
+    fun point(path: Path, index: Int, edge: Float, offset: Float = 0f, move: Boolean = false) {
+        val t = index.toDouble() / segments
+        val angle = (-85.0 + 335.0 * t) * PI / 180.0
+        val body = sin(PI * t).coerceAtLeast(0.0)
+        val radius = 256 + 2.4 * sin(3 * angle + 0.7) + 0.8 * sin(31 * angle + 1.1)
+        val width = 0.35 + body * (4.7 + 2.4 * sin(angle + 0.45) + 1.0 * sin(5 * angle))
+        val r = radius + width * edge + offset
+        val x = (480 + cos(angle) * r).toFloat()
+        val y = (570 + sin(angle) * r).toFloat()
+        if (move) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    val ring = Path()
+    for (i in 0..segments) point(ring, i, 1f, move = i == 0)
+    for (i in segments downTo 0) point(ring, i, -1f)
+    ring.close()
+    paint.style = Paint.Style.FILL
+    paint.shader = LinearGradient(
+        720f, 365f, 263f, 800f,
+        intArrayOf(0x48697768, 0x96657666.toInt(), 0xBC43564A.toInt()),
+        null, Shader.TileMode.CLAMP
+    )
+    canvas.drawPath(ring, paint)
+    paint.shader = null
+
+    // A pair of broken bristle lines leaves a little paper showing through.
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 1.4f
+    paint.color = 0xFFF5F0E6.toInt()
+    for ((start, end, bias) in listOf(Triple(33, 57, 2f), Triple(105, 150, -2f))) {
+        val bristle = Path()
+        for (i in start..end) point(bristle, i, 0f, bias, move = i == start)
+        canvas.drawPath(bristle, paint)
+    }
+    paint.style = Paint.Style.FILL
+}
 
 internal fun createPracticeShareIntent(context: Context, bitmap: Bitmap): Intent {
     val folder = File(context.cacheDir, "practice-share")
