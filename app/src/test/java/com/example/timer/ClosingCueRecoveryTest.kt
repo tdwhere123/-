@@ -31,6 +31,7 @@ class ClosingCueRecoveryTest {
     fun recoversSameBootClosingAfterServiceLossWithoutOpeningActivityOrRepeating() {
         val app = ApplicationProvider.getApplicationContext<Context>()
         Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 5)
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         val timer = MeditationTimer.get(app)
         val firstService = Robolectric.buildService(MeditationTimerService::class.java).create()
         timer.start(countdown())
@@ -39,13 +40,17 @@ class ClosingCueRecoveryTest {
         val scheduled = requireNotNull(store.active())
         assertEquals(1800, scheduled.targetSeconds)
         firstService.destroy()
+        assertEquals(SessionPhase.Idle, timer.phase.value)
+        assertEquals(scheduled, store.active())
 
         val nextService = Robolectric.buildService(MeditationTimerService::class.java).create()
         try {
-            ShadowSystemClock.advanceBy(Duration.ofMinutes(29))
+            val beforeDeadline = scheduled.elapsedDeadline - 60_000L
+            ShadowSystemClock.advanceBy(Duration.ofMillis(beforeDeadline - SystemClock.elapsedRealtime()))
             assertFalse(timer.hasRecoverableClosingCue())
-            ShadowSystemClock.advanceBy(Duration.ofMinutes(1))
-            assertTrue(timer.hasRecoverableClosingCue())
+            val untilClosing = scheduled.elapsedDeadline - SystemClock.elapsedRealtime()
+            ShadowSystemClock.advanceBy(Duration.ofMillis(untilClosing))
+            assertTrue("retained closing cue must be due at its recorded elapsed deadline", timer.hasRecoverableClosingCue())
             nextService.get().onStartCommand(Intent(app, MeditationTimerService::class.java)
                 .setAction(MeditationTimerService.RECOVER_END), 0, 2)
             val completed = timer.phase.value as SessionPhase.Completed
@@ -88,14 +93,17 @@ class ClosingCueRecoveryTest {
         val alarms = app.getSystemService(AlarmManager::class.java)
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         val receiver = TimerCueReceiver()
-        val wall = System.currentTimeMillis()
-
         assertTrue(MeditationTimerService.scheduleClosingAlarm(app, cue.elapsedDeadline))
+        val originalWallDeadline = requireNotNull(alarms.nextAlarmClock).triggerTime
+        assertTrue(SystemClock.setCurrentTimeMillis(System.currentTimeMillis() + 300_000L))
+        val shiftedWallDeadline = System.currentTimeMillis() + cue.elapsedDeadline - SystemClock.elapsedRealtime()
         receiver.onReceive(app, Intent(Intent.ACTION_TIME_CHANGED))
-        assertEquals(wall + 1_800_000L, requireNotNull(alarms.nextAlarmClock).triggerTime)
+        assertEquals(shiftedWallDeadline, requireNotNull(alarms.nextAlarmClock).triggerTime)
+        assertTrue(shiftedWallDeadline > originalWallDeadline)
         ShadowSystemClock.advanceBy(Duration.ofMinutes(10))
+        val rearmedWallDeadline = System.currentTimeMillis() + cue.elapsedDeadline - SystemClock.elapsedRealtime()
         receiver.onReceive(app, Intent(MeditationTimerService.END_ALARM))
-        assertEquals(wall + 1_800_000L, requireNotNull(alarms.nextAlarmClock).triggerTime)
+        assertEquals(rearmedWallDeadline, requireNotNull(alarms.nextAlarmClock).triggerTime)
         assertEquals(cue, store.active())
         assertNull(shadowOf(app as android.app.Application).nextStartedService)
     }
