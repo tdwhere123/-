@@ -28,11 +28,13 @@ import com.example.R
 
 class MeditationTimerService : Service() {
     private val timer by lazy { MeditationTimer.get(this) }
+    private val closingCues by lazy { ClosingCueStore(this) }
     private val alarms by lazy { getSystemService(AlarmManager::class.java) }
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
     private var scheduled: NextDeadlines? = null
+    private var scheduledClosing: ClosingCue? = null
     private var previousTitle: Int? = null
     private var receiverRegistered = false
     private val tick = object : Runnable {
@@ -42,9 +44,8 @@ class MeditationTimerService : Service() {
         }
     }
 
-    private val timeChanged = object : BroadcastReceiver() {
+    private val alarmPermissionChanged = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            // The terminal wake-up uses a system alarm clock; rebase it after wall-clock edits.
             refreshAlarmPermission()
         }
     }
@@ -67,13 +68,13 @@ class MeditationTimerService : Service() {
                 return START_NOT_STICKY
             }
             previousTitle = R.string.timer_service_running
-            val filter = IntentFilter(Intent.ACTION_TIME_CHANGED).apply {
-                if (Build.VERSION.SDK_INT >= 31) addAction(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)
+            if (Build.VERSION.SDK_INT >= 31) {
+                val filter = IntentFilter(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)
+                ContextCompat.registerReceiver(this, alarmPermissionChanged, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+                receiverRegistered = true
             }
-            ContextCompat.registerReceiver(this, timeChanged, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-            receiverRegistered = true
         }
-        if (!timer.attach(this)) {
+        if (!timer.attach(this) && (intent?.action != RECOVER_END || !timer.recoverClosingCue(this))) {
             stopSelf()
         } else {
             handler.removeCallbacks(tick)
@@ -83,7 +84,9 @@ class MeditationTimerService : Service() {
         return START_NOT_STICKY
     }
 
-    internal fun updateDeadlines(next: NextDeadlines, paused: Boolean, completed: Boolean = false) {
+    internal fun updateDeadlines(
+        next: NextDeadlines, paused: Boolean, completed: Boolean = false, closing: ClosingCue? = null
+    ) {
         val title = when {
             paused -> R.string.timer_service_paused
             completed -> R.string.timer_service_completed
@@ -96,6 +99,11 @@ class MeditationTimerService : Service() {
             ) {
                 notifications.notify(NOTIFICATION_ID, notification(title))
             }
+        }
+        if (scheduled == next && scheduledClosing == closing) return
+        if (scheduledClosing != closing) {
+            closingCues.replace(closing)
+            scheduledClosing = closing
         }
         if (scheduled == next) return
         val exact = canScheduleExact()
@@ -117,24 +125,21 @@ class MeditationTimerService : Service() {
             }
         }
         if (scheduled?.end != next.end || scheduled == null) {
-            val wake = cueIntent(END)
-            alarms.cancel(wake)
+            pendingCue(this, END, existingOnly = true)?.let(alarms::cancel)
             next.end?.let { elapsed ->
                 if (exact) {
                     // Keep the final bell independent of the exact-while-idle quota for interval
                     // cues. This is the user's explicit timer alarm and is visible in system UI.
-                    val wallTime = System.currentTimeMillis() +
-                        (elapsed - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-                    try {
-                        alarms.setAlarmClock(AlarmManager.AlarmClockInfo(wallTime, appIntent()), wake)
-                    } catch (_: SecurityException) {
-                        alarmMissing = true
-                    }
+                    if (!scheduleClosingAlarm(this, elapsed)) alarmMissing = true
                 }
             }
         }
         scheduled = next
         timer.reportExactAlarmUnavailable(alarmMissing)
+    }
+
+    internal fun holdForClosingAudio(playbackMs: Long) {
+        if (playbackMs > 0L) holdUntil(playbackMs + 1000L)
     }
 
     internal fun refreshAlarmPermission() {
@@ -156,12 +161,9 @@ class MeditationTimerService : Service() {
         }
     }
 
-    private fun cueIntent(request: Int) = PendingIntent.getBroadcast(this, request,
-        Intent(this, TimerCueReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
+    private fun cueIntent(request: Int) = checkNotNull(pendingCue(this, request))
 
-    private fun appIntent() = PendingIntent.getActivity(this, 0,
-        Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-        PendingIntent.FLAG_IMMUTABLE)
+    private fun appIntent() = openAppIntent(this)
 
     private fun notification(title: Int): Notification =
         NotificationCompat.Builder(this, CHANNEL)
@@ -177,23 +179,81 @@ class MeditationTimerService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
-        if (receiverRegistered) unregisterReceiver(timeChanged)
+        if (receiverRegistered) unregisterReceiver(alarmPermissionChanged)
         alarms.cancel(cueIntent(INTERMEDIATE))
-        alarms.cancel(cueIntent(END))
+        // Closing is independent of service/process lifetime. An explicit pause,
+        // discard or completion has already canceled it and cleared its record.
+        if (closingCues.active() == null) pendingCue(this, END, existingOnly = true)?.let(alarms::cancel)
         holdUntil(null)
         timer.detach(this)
         super.onDestroy()
     }
 
-    private companion object {
+    internal companion object {
+        const val END_ALARM = "com.tdwhere.zentimer.END_ALARM"
+        const val INTERMEDIATE_ALARM = "com.tdwhere.zentimer.INTERMEDIATE_ALARM"
+        const val RECOVER_END = "com.tdwhere.zentimer.RECOVER_END"
         const val CHANNEL = "meditation_timer"
         const val NOTIFICATION_ID = 17
         const val INTERMEDIATE = 101
         const val END = 102
+
+        private fun openAppIntent(context: Context) = PendingIntent.getActivity(context, 0,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE)
+
+        private fun pendingCue(context: Context, request: Int, existingOnly: Boolean = false): PendingIntent? =
+            PendingIntent.getBroadcast(context, request,
+                Intent(context, TimerCueReceiver::class.java).setAction(if (request == END) END_ALARM else INTERMEDIATE_ALARM),
+                PendingIntent.FLAG_IMMUTABLE or if (existingOnly) PendingIntent.FLAG_NO_CREATE else 0)
+
+        @SuppressLint("ScheduleExactAlarm") // Permission checked before each installation, including on a cold process.
+        fun scheduleClosingAlarm(context: Context, elapsed: Long, existingOnly: Boolean = false): Boolean {
+            val alarms = context.getSystemService(AlarmManager::class.java)
+            if (Build.VERSION.SDK_INT >= 31 && !alarms.canScheduleExactAlarms()) return false
+            val alarm = pendingCue(context, END, existingOnly) ?: return false
+            val wallTime = System.currentTimeMillis() +
+                (elapsed - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            return try {
+                alarms.setAlarmClock(AlarmManager.AlarmClockInfo(wallTime, openAppIntent(context)), alarm)
+                true
+            } catch (_: SecurityException) {
+                false
+            }
+        }
     }
 }
 
 /** An OS delivery and a scheduler tick race on the same main-thread timeline. */
 class TimerCueReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = MeditationTimer.get(context).refresh()
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_TIME_CHANGED) {
+            // Rebase even when the timer service or process is gone, but do not
+            // resurrect an alarm whose PendingIntent was removed by the OS.
+            ClosingCueStore(context).active()?.let {
+                MeditationTimerService.scheduleClosingAlarm(context, it.elapsedDeadline, existingOnly = true)
+            }
+            return
+        }
+        val timer = MeditationTimer.get(context)
+        timer.refresh()
+        if (intent.action != MeditationTimerService.END_ALARM) return
+        ClosingCueStore(context).active()?.let {
+            // A forward wall-clock jump may deliver the RTC alarm before the
+            // monotonic deadline, even before TIME_SET is dispatched.
+            if (SystemClock.elapsedRealtime() < it.elapsedDeadline) {
+                MeditationTimerService.scheduleClosingAlarm(context, it.elapsedDeadline)
+                return
+            }
+        }
+        if (timer.hasRecoverableClosingCue()) {
+            // Exact alarms set for a user action may start a foreground service.
+            // The usual in-process path has already consumed and cleared this cue.
+            runCatching {
+                ContextCompat.startForegroundService(context, Intent(context, MeditationTimerService::class.java)
+                    .setAction(MeditationTimerService.RECOVER_END))
+            }
+        }
+    }
 }

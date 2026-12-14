@@ -80,3 +80,7 @@ internal class SitTimeline(
 /** Keep an automatic sit on the calendar day it was due, not the day the user unlocked. */
 internal fun completedWallMillis(wallNow: Long, elapsedNow: Long, deadline: Long?): Long =
     if (deadline == null) wallNow else wallNow - (elapsedNow - deadline).coerceAtLeast(0L)
+
+/** Record a late completion, but do not play an old closing bell after wake/unlock. */
+internal fun closingIsTimely(now: Long, deadline: Long?): Boolean =
+    deadline == null || now - deadline <= 30_000L

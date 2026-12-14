@@ -36,6 +36,7 @@ internal data class NextDeadlines(val intermediate: Long?, val end: Long?) {
 /** The service, not an Activity or ViewModel, owns the running timer and cue player. */
 internal class MeditationTimer private constructor(private val context: Context) {
     private val sound = ZenSoundEngine(context)
+    private val closingCues = ClosingCueStore(context)
     private val mutablePhase = MutableStateFlow<SessionPhase>(SessionPhase.Idle)
     val phase = mutablePhase.asStateFlow()
     private val mutableNotice = MutableStateFlow<String?>(null)
@@ -84,7 +85,15 @@ internal class MeditationTimer private constructor(private val context: Context)
         if (service !== owner) return
         service = null
         sound.releaseAll()
-        if (config != null) stopUnavailable()
+        if (config != null) {
+            // The OS can destroy a service without an explicit stop from the user.
+            // Keep the independent final alarm and its small recovery record.
+            config = null
+            clock = null
+            hasStartedAmbient = false
+            mutablePhase.value = SessionPhase.Idle
+            mutableNotice.value = "锁屏计时服务已中断。"
+        }
     }
 
     fun refresh() {
@@ -101,7 +110,8 @@ internal class MeditationTimer private constructor(private val context: Context)
         when (timeline.advance(current)) {
             SitTimeline.Cue.END -> {
                 complete(requireNotNull(settings.targetSeconds), settings,
-                    completedWallMillis(System.currentTimeMillis(), current, endDeadline))
+                    completedWallMillis(System.currentTimeMillis(), current, endDeadline),
+                    playClosing = closingIsTimely(current, endDeadline))
                 return
             }
             SitTimeline.Cue.OPEN -> sound.playBellStrike(settings.opening, bellVolume, timerCue = true)
@@ -113,7 +123,12 @@ internal class MeditationTimer private constructor(private val context: Context)
             sound.startAmbient(settings.ambient, loop = settings.loop, volume = ambientVolume)
         }
         publish(timeline, settings, current)
-        owner.updateDeadlines(NextDeadlines(timeline.nextMidCue(current), timeline.endAt()), timeline.paused)
+        val nextEnd = timeline.endAt()
+        owner.updateDeadlines(NextDeadlines(timeline.nextMidCue(current), nextEnd), timeline.paused,
+            closing = nextEnd?.let {
+                ClosingCue(it, requireNotNull(settings.targetSeconds), settings.timerMode,
+                    settings.closing, bellVolume, settings.ambientTitle)
+            })
     }
 
     private fun publish(clock: SitTimeline, settings: SitConfig, current: Long) {
@@ -154,6 +169,7 @@ internal class MeditationTimer private constructor(private val context: Context)
     }
 
     fun discard() {
+        closingCues.clear()
         config = null
         clock = null
         hasStartedAmbient = false
@@ -163,15 +179,38 @@ internal class MeditationTimer private constructor(private val context: Context)
         stopAfterMs = now() + 300L
     }
 
-    private fun complete(seconds: Int, settings: SitConfig, completedAtMillis: Long) {
+    private fun complete(seconds: Int, settings: SitConfig, completedAtMillis: Long, playClosing: Boolean = true) {
+        complete(seconds, settings.timerMode, settings.closing.takeIf { playClosing },
+            bellVolume, settings.ambientTitle, completedAtMillis)
+    }
+
+    fun hasRecoverableClosingCue(): Boolean = service == null && config == null && closingCues.due(now()) != null
+
+    fun recoverClosingCue(owner: MeditationTimerService): Boolean {
+        if (service != null || config != null) return false
+        val current = now()
+        val cue = closingCues.due(current) ?: return false
+        service = owner
+        complete(cue.targetSeconds, cue.mode, cue.soundPath.takeIf { closingIsTimely(current, cue.elapsedDeadline) },
+            cue.volume, cue.ambientTitle,
+            completedWallMillis(System.currentTimeMillis(), current, cue.elapsedDeadline))
+        return true
+    }
+
+    private fun complete(seconds: Int, mode: TimerMode, closing: String?, volume: Float, ambientTitle: String,
+                         completedAtMillis: Long) {
+        closingCues.clear()
         config = null
         clock = null
         hasStartedAmbient = false
-        val bellDuration = sound.playBellStrike(settings.closing, bellVolume, timerCue = true)
+        val bellDuration = sound.playBellStrike(closing, volume, timerCue = true)
         sound.fadeOutAndStopAmbient(2400L)
-        mutablePhase.value = SessionPhase.Completed(seconds.coerceAtLeast(1), completedAtMillis, settings.timerMode, settings.ambientTitle)
+        mutablePhase.value = SessionPhase.Completed(seconds.coerceAtLeast(1), completedAtMillis, mode, ambientTitle)
         stopAfterMs = now() + maxOf(2600L, bellDuration + 300L)
-        service?.updateDeadlines(NextDeadlines(null, null), false, completed = true)
+        service?.let { owner ->
+            owner.updateDeadlines(NextDeadlines(null, null), false, completed = true)
+            owner.holdForClosingAudio(bellDuration)
+        }
     }
 
     fun saveCompleted(persist: suspend (SessionPhase.Completed) -> Unit) {
