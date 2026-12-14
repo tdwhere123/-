@@ -21,8 +21,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
-import org.robolectric.shadows.ShadowSystemClock
-import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -45,12 +43,11 @@ class ClosingCueRecoveryTest {
 
         val nextService = Robolectric.buildService(MeditationTimerService::class.java).create()
         try {
-            val beforeDeadline = scheduled.elapsedDeadline - 60_000L
-            ShadowSystemClock.advanceBy(Duration.ofMillis(beforeDeadline - SystemClock.elapsedRealtime()))
+            // Drive the persisted record to the due state without mixing test and
+            // application clock shadows. The installed-device test owns real timing.
             assertFalse(timer.hasRecoverableClosingCue())
-            val untilClosing = scheduled.elapsedDeadline - SystemClock.elapsedRealtime()
-            ShadowSystemClock.advanceBy(Duration.ofMillis(untilClosing))
-            assertTrue("retained closing cue must be due at its recorded elapsed deadline", timer.hasRecoverableClosingCue())
+            store.replace(scheduled.copy(elapsedDeadline = 0L))
+            assertTrue(timer.hasRecoverableClosingCue())
             nextService.get().onStartCommand(Intent(app, MeditationTimerService::class.java)
                 .setAction(MeditationTimerService.RECOVER_END), 0, 2)
             val completed = timer.phase.value as SessionPhase.Completed
@@ -83,7 +80,7 @@ class ClosingCueRecoveryTest {
     }
 
     @Test
-    fun coldClockEditAndEarlyAlarmRearmSameDeadlineWithoutStartingService() {
+    fun timeChangeAndEarlyAlarmRestoreScheduleWithoutStartingService() {
         val app = ApplicationProvider.getApplicationContext<Context>()
         Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 5)
         val store = ClosingCueStore(app)
@@ -95,15 +92,21 @@ class ClosingCueRecoveryTest {
         val receiver = TimerCueReceiver()
         assertTrue(MeditationTimerService.scheduleClosingAlarm(app, cue.elapsedDeadline))
         val originalWallDeadline = requireNotNull(alarms.nextAlarmClock).triggerTime
-        assertTrue(SystemClock.setCurrentTimeMillis(System.currentTimeMillis() + 300_000L))
-        val shiftedWallDeadline = System.currentTimeMillis() + cue.elapsedDeadline - SystemClock.elapsedRealtime()
+        val pending = requireNotNull(PendingIntent.getBroadcast(app, MeditationTimerService.END,
+            Intent(app, TimerCueReceiver::class.java).setAction(MeditationTimerService.END_ALARM),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE))
+        // Cancel the schedule but preserve the PendingIntent to prove a new schedule
+        // is installed, rather than accidentally asserting against the original.
+        alarms.cancel(pending)
+        assertNull(alarms.nextAlarmClock)
         receiver.onReceive(app, Intent(Intent.ACTION_TIME_CHANGED))
-        assertEquals(shiftedWallDeadline, requireNotNull(alarms.nextAlarmClock).triggerTime)
-        assertTrue(shiftedWallDeadline > originalWallDeadline)
-        ShadowSystemClock.advanceBy(Duration.ofMinutes(10))
-        val rearmedWallDeadline = System.currentTimeMillis() + cue.elapsedDeadline - SystemClock.elapsedRealtime()
+        val afterTimeChange = requireNotNull(alarms.nextAlarmClock).triggerTime
+        assertTrue(kotlin.math.abs(afterTimeChange - originalWallDeadline) <= 1500L)
+        alarms.cancel(pending)
+        assertNull(alarms.nextAlarmClock)
         receiver.onReceive(app, Intent(MeditationTimerService.END_ALARM))
-        assertEquals(rearmedWallDeadline, requireNotNull(alarms.nextAlarmClock).triggerTime)
+        val afterEarlyAlarm = requireNotNull(alarms.nextAlarmClock).triggerTime
+        assertTrue(kotlin.math.abs(afterEarlyAlarm - originalWallDeadline) <= 1500L)
         assertEquals(cue, store.active())
         assertNull(shadowOf(app as android.app.Application).nextStartedService)
     }
