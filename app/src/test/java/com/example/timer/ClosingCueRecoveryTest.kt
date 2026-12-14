@@ -21,6 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -30,6 +31,7 @@ class ClosingCueRecoveryTest {
         val app = ApplicationProvider.getApplicationContext<Context>()
         Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 5)
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        ReflectionHelpers.setStaticField(MeditationTimer::class.java, "instance", null)
         val timer = MeditationTimer.get(app)
         val firstService = Robolectric.buildService(MeditationTimerService::class.java).create()
         timer.start(countdown())
@@ -41,24 +43,28 @@ class ClosingCueRecoveryTest {
         assertEquals(SessionPhase.Idle, timer.phase.value)
         assertEquals(scheduled, store.active())
 
+        // Model a process recreation without retaining the first timer singleton.
+        ReflectionHelpers.setStaticField(MeditationTimer::class.java, "instance", null)
+        val restartedTimer = MeditationTimer.get(app)
         val nextService = Robolectric.buildService(MeditationTimerService::class.java).create()
         try {
-            // Drive the persisted record to the due state without mixing test and
-            // application clock shadows. The installed-device test owns real timing.
-            assertFalse(timer.hasRecoverableClosingCue())
-            store.replace(scheduled.copy(elapsedDeadline = 0L))
-            assertTrue(timer.hasRecoverableClosingCue())
+            assertFalse(restartedTimer.hasRecoverableClosingCue())
+            val due = scheduled.copy(elapsedDeadline = 0L)
+            store.replace(due)
+            assertEquals(due, store.due(SystemClock.elapsedRealtime()))
+            assertTrue(restartedTimer.hasRecoverableClosingCue())
             nextService.get().onStartCommand(Intent(app, MeditationTimerService::class.java)
                 .setAction(MeditationTimerService.RECOVER_END), 0, 2)
-            val completed = timer.phase.value as SessionPhase.Completed
+            val completed = restartedTimer.phase.value as SessionPhase.Completed
             assertEquals(1800, completed.actualDurationSeconds)
             assertNull(store.active())
-            assertFalse(timer.hasRecoverableClosingCue())
-            timer.refresh()
-            assertSame(completed, timer.phase.value)
+            assertFalse(restartedTimer.hasRecoverableClosingCue())
+            restartedTimer.refresh()
+            assertSame(completed, restartedTimer.phase.value)
         } finally {
-            timer.discard()
+            restartedTimer.discard()
             nextService.destroy()
+            ReflectionHelpers.setStaticField(MeditationTimer::class.java, "instance", null)
         }
     }
 
